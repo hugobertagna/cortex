@@ -6,75 +6,11 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { spawnSync, execFileSync } = require('child_process');
-const [repo, scratch] = require('./env').args;
+const { spawnSync } = require('child_process');
 
-const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
+const { machine, bash, VM, read, git } = require('./fakes/vm');
 if (!fs.existsSync(bash)) { console.log('bank_vm : sauté (bash absent)'); process.exit(0); }
-const VM = path.join(repo, 'scripts', 'vm');
-const read = (f) => fs.readFileSync(f, 'utf8');
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=essai', '-c', 'user.email=essai@exemple.test', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-// ---------- un faux disque de VM ----------
-let n = 0;
-function machine() {
-  const root = path.join(scratch, 'vm' + ++n).replace(/\\/g, '/');
-  const at = (p) => root + p;
-  for (const d of ['/bin', '/etc/systemd/system', '/home/cortex/.cortex/data/v', '/opt', '/run/cortex-banque', '/var/lib', '/usr/local/lib', '/work', '/state']) fs.mkdirSync(at(d), { recursive: true });
-  fs.writeFileSync(at('/home/cortex/.cortex/data/v/master-key.keep'), 'x');
-  // « GitHub » : les scripts d'ici, un server.js, un lib/bank.js
-  git(root + '/work', 'init', '-q', '-b', 'develop');
-  fs.mkdirSync(at('/work/scripts/vm'), { recursive: true });
-  const put = (rel, text) => { fs.mkdirSync(path.dirname(at('/work/' + rel)), { recursive: true }); fs.writeFileSync(at('/work/' + rel), text); };
-  // les chemins de la VM, remplacés dans chaque script : rien n'est écrit hors du dossier d'essai
-  const local = (text) => text.replace(/(?<![\w.}$])\/(home\/cortex|opt\/|etc\/|run\/cortex|var\/|usr\/local\/)/g, root + '/$1').replace('https://github.com/hugobertagna/cortex.git', root + '/github.git');
-  for (const f of fs.readdirSync(VM)) if (/\.(sh|service|socket|timer)$/.test(f)) put('scripts/vm/' + f, /\.sh$/.test(f) ? local(read(path.join(VM, f))) : read(path.join(VM, f)));
-  for (const f of fs.readdirSync(path.join(VM, 'banque'))) put('scripts/vm/banque/' + f, read(path.join(VM, 'banque', f)));
-  put('server.js', '// 1\n');
-  put('lib/bank.js', '// 1\n');
-  put('package-lock.json', '{}\n');
-  const push = (text) => { git(at('/work'), 'add', '-A'); git(at('/work'), 'commit', '-qm', text); git(at('/work'), 'push', '-q', root + '/github.git', 'develop'); return git(at('/work'), 'rev-parse', 'HEAD'); };
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'develop', at('/github.git')]);
-  push('un');
-  execFileSync('git', ['-c', 'core.autocrlf=false', 'clone', '-q', at('/github.git'), at('/home/cortex/cortex')]);
-  // les commandes de la VM : notées dans log ; sudo lance vraiment, systemctl répond ce qu'il faut
-  const stub = (name, text) => fs.writeFileSync(at('/bin/' + name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
-  const log = at('/state/log');
-  stub('systemctl', `echo "systemctl $*" >> "${log}"
-case "$*" in "is-active -q cortex-banque.service") [ ! -f "${at('/state/bank-down')}" ]; exit ;; esac
-case "$*" in *cortex-hub.service*) ;; "show cortex-update"*) echo inactive ;; "show cortex "*) echo CORTEX_PORT=4750 ;; esac
-exit 0`);
-  stub('sudo', `[ "$1" = -l ] && { cat "${at('/state/sudo')}" 2>/dev/null || echo "User cortex is not allowed to run sudo on vm."; exit 0; }
-echo "sudo $*" >> "${log}"; [ "$1" = -u ] && shift 2; "$@"; code=$?
-[ ! -f "${at('/state/live')}" ] || bash "${at('/state/live')}"; exit $code`); // live : un programme de cortex qui réécrit son dossier sans arrêt
-  stub('curl', 'echo -n 401');
-  stub('npm', `echo "npm $*" >> "${log}"`);
-  stub('sleep', '');
-  stub('id', 'case "$*" in "-u") echo 0 ;; "-nG cortex") cat "' + at('/state/groups') + '" ;; "-u cortex-banque") [ -f "' + at('/state/user') + '" ] ;; esac');
-  stub('useradd', `echo "useradd $*" >> "${log}"; touch "${at('/state/user')}"`);
-  stub('userdel', `echo "userdel $*" >> "${log}"; rm -f "${at('/state/user')}"`);
-  stub('chown', `echo "chown $*" >> "${log}"`);
-  stub('tailscale', `cat "${at('/state/tailscale')}"`);
-  stub('node', `exec "${process.execPath.replace(/\\/g, '/')}" "$@"`);
-  stub('cp', `[ -f "${at('/state/full')}" ] && case "$*" in *cortex-banque.new*) exit 1 ;; esac; exec /usr/bin/cp "$@"`); // disque plein
-  fs.writeFileSync(at('/state/groups'), 'cortex\n');
-  fs.writeFileSync(at('/state/tailscale'), JSON.stringify({ Self: { DNSName: 'vm.exemple.ts.net.' } }));
-  const run = (script, ...args) => {
-    fs.writeFileSync(log, '');
-    const r = spawnSync(bash, ['-c', 'export PATH="$(cd "$1" && pwd):$PATH"; shift; exec bash "$@"', '-', at('/bin'), script, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'false' } });
-    return { code: r.status, out: r.stdout + r.stderr, log: read(log) };
-  };
-  return {
-    at, put, push, run,
-    install: (...a) => run(at('/work/scripts/vm/banque.sh'), ...a),
-    // la mise à jour, comme systemd la lance : par le fichier que nomme le service, ajout de banque.sh compris
-    update: () => { const over = at('/etc/systemd/system/cortex-update.service.d/banque.conf'); return run(fs.existsSync(over) ? /ExecStart=\/bin\/bash (.+)/.exec(read(over))[1] : at('/home/cortex/cortex/scripts/vm/update.sh')); },
-    state: () => JSON.parse(read(at('/var/lib/cortex/update.json'))),
-    has: (p) => fs.existsSync(at(p)),
-    read: (p) => read(at(p)),
-    set: (f, text) => (text === null ? fs.rmSync(at('/state/' + f), { force: true }) : fs.writeFileSync(at('/state/' + f), text)),
-  };
-}
 const restarted = (log) => /systemctl (re)?start .*cortex-banque\.service/.test(log);
 
 // ---------- les scripts se lisent ----------
@@ -286,9 +222,36 @@ const m = machine();
   assert.strictEqual(no.status, 1);
   assert.match(no.stdout + no.stderr, /chown -R cortex:cortex/);
 }
-for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh']) {
+for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh', 'ears.sh']) {
   const text = read(path.join(VM, f)).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   assert.match(text, /\[ (?:! )?-d \/opt\/cortex-source\/\.git \]/, f);
   for (const l of text.split('\n')) if (/^\s*(?:install|bash|sed) /.test(l)) assert(!/\/home\/cortex\/cortex/.test(l), `${f} : ${l}`);
+}
+// ears.sh, lancé pour de vrai : jamais depuis le dossier que cortex peut réécrire, et ce dossier effacé par cortex, pas par root
+{
+  const v = machine();
+  const dir = '/home/cortex/.cortex/parakeet';
+  const seed = () => { fs.mkdirSync(v.at(dir + '/model'), { recursive: true }); fs.mkdirSync(v.at('/etc/systemd/system/cortex-ears.service.d'), { recursive: true }); fs.writeFileSync(v.at('/etc/systemd/system/cortex-ears.service.d/parakeet.conf'), 'x'); };
+  seed();
+  assert.strictEqual(v.run(v.at('/home/cortex/cortex/scripts/vm/ears.sh'), 'remove').code, 0, 'sans la banque : comme avant');
+  assert(!v.has(dir));
+  assert.strictEqual(v.install().code, 0);
+  seed();
+  for (const a of [[], ['remove']]) {
+    const r = v.run(v.at('/home/cortex/cortex/scripts/vm/ears.sh'), ...a);
+    assert.strictEqual(r.code, 1, r.out);
+    assert.match(r.out, /Pas depuis le dossier de cortex[\s\S]*opt\/cortex-source\/scripts\/vm\/ears\.sh/);
+    assert(!/systemctl|rm -rf/.test(r.log) && v.has(dir), 'rien touché');
+  }
+  const r = v.run(v.at('/opt/cortex-source/scripts/vm/ears.sh'), 'remove');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.log, /sudo -u cortex rm -rf .*\.cortex\/parakeet/);
+  assert(!v.has(dir) && !v.has('/etc/systemd/system/cortex-ears.service.d/parakeet.conf'));
+  // une version nouvelle arrive dans la copie de root par la mise à jour automatique, sans rien d'autre à faire
+  v.put('scripts/vm/ears.sh', '# nouvelle\n');
+  v.push('oreille');
+  assert.strictEqual(v.update().code, 0);
+  assert.strictEqual(v.read('/opt/cortex-source/scripts/vm/ears.sh'), '# nouvelle\n');
+  for (const f of ['scripts/vm/README.md', 'docs/voix/oreille.md', 'scripts/vm/ears.sh']) assert(!/bash \/home\/cortex\/cortex\/scripts\/vm\/ears\.sh/.test(read(path.join(VM, '..', '..', f))), f);
 }
 console.log('bank_vm (installation, mise à jour, refus, retrait) OK');

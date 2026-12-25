@@ -33,15 +33,15 @@ for (const f of ['lib/ai.js', 'lib/ai-claude.js']) {
 }
 const mjs = require('./env').phoneText();
 assert.ok(mjs.includes('...(voice ? { voice: true } : {})'), 'la page demande une réponse à voix haute en mode vocal');
-assert.ok(/if \(!voice\) say\(answer\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
+assert.ok(/if \(!voice\) say\(window\.CortexAnswer\.spoken\(answer\)\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
 const vjs = read('public/voice-mode.js');
 assert.ok(vjs.includes('speechCut(rest, final)'), 'lu pendant que la réponse arrive');
 assert.ok(vjs.includes("navigator.wakeLock.request('screen')"), "l'écran reste allumé");
 assert.ok(/LIMITS\.STALL_MS/.test(vjs), 'une synthèse bloquée ne fige pas la conversation');
 // la logique ne connaît pas la mise en page : une refonte de l'écran ne la touche pas
 assert.ok(!/querySelector|getElementById|innerHTML|\$\(/.test(vjs), 'public/voice-mode.js sans élément de la page');
-// une carte préparée se valide au doigt : le mode vocal s'arrête et la montre
-assert.ok(mjs.includes('attend ta validation'), 'une carte à valider est signalée');
+// une carte préparée se valide au doigt ou d'un « ok » : le mode vocal le dit
+assert.ok(mjs.includes('attend ton accord'), 'une carte à valider est signalée');
 
 // ---------- la page ----------
 const html = read('public/m.html');
@@ -58,8 +58,8 @@ for (const name of ['add', 'more', 'month', 'seen', 'health', 'voiceset', 'spend
 assert.ok(mjs.includes('quietPop'), 'un retour fait par la page n\'est pas traité deux fois');
 
 // ---------- la carte « Connexion » : le navigateur du serveur dans le même onglet, puis la conversation reprend ----------
-assert.ok(mjs.includes('/bureau?a=${encodeURIComponent(a.id)}&amp;c=${encodeURIComponent(state.chatId)}'), 'le lien porte la carte et la conversation');
-assert.ok(!/href="\/bureau[^"]*" target="_blank"/.test(mjs), 'plus d\'onglet à part');
+assert.ok(mjs.includes('CortexDesk.href(a, state.chatId)'), 'le lien porte la carte et la conversation');
+assert.ok(!/data-desk[^>]*target="_blank"/.test(mjs), 'plus d\'onglet à part');
 assert.ok(mjs.includes("startParams.get('web')") && mjs.includes('deskBack('), 'au retour, la carte est validée et l\'assistant reprend');
 assert.ok(/async function deskBack[\s\S]*?'\/api\/actions\/web'[\s\S]*?r\.resume/.test(mjs), 'même chemin que « C\'est fait »');
 
@@ -188,6 +188,7 @@ async function browser() {
   fs.mkdirSync(path.join(vaultDir, 'Projets'), { recursive: true });
   fs.writeFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), '# Alpha\n\nVoir [[Réunion]].\n');
   fs.writeFileSync(path.join(vaultDir, 'Réunion.md'), '# Réunion\n\nCompte rendu.\n');
+  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: true }); // un compte Claude : sans lui, l'assistant le dit d'abord (test_welcome)
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   const errors = [];
   try {

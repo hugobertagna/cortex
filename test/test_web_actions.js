@@ -20,7 +20,7 @@ assert.deepStrictEqual(l, { type: 'site_login', site: 'Planity', url: 'https://w
 assert.throws(() => cleanAction({ type: 'site_login', url: 'https://x.fr' }), /site/);
 assert.throws(() => cleanAction({ type: 'site_login', site: 'X', url: 'javascript:alert(1)' }), /adresse/);
 // le message qui reprend la conversation après le clic
-assert.strictEqual(resumeText(b), "L'utilisateur a validé la réservation : Coupe homme chez Planity · Salon Lina, le " + new Date(b.when).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '. Fais-la maintenant, puis dis-moi ce qui a été confirmé par le site.');
+assert.strictEqual(resumeText(b), "L'utilisateur a validé la réservation : Coupe homme chez Planity · Salon Lina, le " + new Date(b.when).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + `. Fais-la maintenant. Dès que le site a confirmé, ou si c'est impossible, appelle prepare_action type "web_done" (outcome "booked" ou "failed") : Cortex l'ajoute lui-même à son agenda et le lui dit. Puis dis-moi seulement ce que le site ajoute d'utile.`);
 assert.strictEqual(resumeText(l), "Je me suis connecté à Planity. Reprends là où tu t'étais arrêté.");
 // l'outil prepare_action du serveur MCP connaît les deux types
 const mcp = fs.readFileSync(path.join(repo, 'mcp.js'), 'utf8');
@@ -54,7 +54,7 @@ assert.ok(!buildArgs({ vault: vv, chatId: 'c', browser: true, mode: 'interview' 
     const js = fs.readFileSync(path.join(repo, file), 'utf8');
     assert.ok(/\bweb_booking\b/.test(js) && /\bsite_login\b/.test(js), file + ' : les deux cartes');
     assert.ok(js.includes("'/api/actions/web'"), file + ' : la route');
-    assert.ok(js.includes('/bureau'), file + ' : le lien vers le navigateur du serveur');
+    assert.ok(/Desk\.href\(/.test(js), file + ' : le lien vers le navigateur du serveur');
     assert.ok(/r\.resume/.test(js), file + ' : le message de reprise envoyé');
   }
   // sur le PC, dans leur conversation seulement : jamais dans « À valider »

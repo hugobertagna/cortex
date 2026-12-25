@@ -92,7 +92,7 @@ const until = async (fn, what, ms = 8000) => { for (const t = Date.now() + ms; D
   async function desk({ chrome, theme, shots, errors }) {
     const ctx = await chrome.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
     await env.browserTrust(ctx, srv);
-    await ctx.addInitScript((t) => { try { localStorage.setItem('cortexTheme', t); localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } }, theme);
+    await ctx.addInitScript((t) => { try { localStorage.setItem('cortexTheme', t); localStorage.setItem('cortex.graph3d', 'false'); localStorage.setItem('cortex.extras', '{"since":0,"map":true,"term":true}'); } catch { /* */ } }, theme);
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(e.message));
@@ -185,8 +185,8 @@ const until = async (fn, what, ms = 8000) => { for (const t = Date.now() + ms; D
     await page.keyboard.press('Enter');
     assert.ok(await shown('#switcher'), 'attend la réponse');
     free();
+    await until(async () => !(await shown('#switcher')), 'la recherche refermée'); // ce mail est déjà ouvert depuis le début : lui seul ne dit rien
     await until(() => page.evaluate((id) => state.current?.id === id, exact), 'le mail « test » ouvert');
-    assert.strictEqual(await shown('#switcher'), false);
     await page.unroute('**/api/search?*');
 
     // ---- Ctrl+Entrée : à côté ; un dossier ; une tâche ----

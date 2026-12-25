@@ -288,7 +288,7 @@ async function duplicates() {
       assert.deepStrictEqual(c.maybe.map((x) => x.id), ['a']);
       await refused(sp.send(c.key, { ...c, anyway: true }), ['a']);
       const e = await refused(sp.send(c.key, { ...c, amount: '25', anyway: ['a'] }), ['b']);
-      assert.ok(e.maybe[0].why.includes('même montant'));
+      assert.deepStrictEqual([e.maybe[0].why[0], e.maybe[0].priceOnly], ['seul le prix est pareil', true]);
       assert.strictEqual(db.posts.length, 0);
       await sp.send(c.key, { ...c, amount: '25', anyway: ['a', 'b'] });
       assert.strictEqual(db.posts.length, 1);
@@ -335,6 +335,24 @@ async function duplicates() {
       await same.sp.same((await same.sp.list()).likely[0].key, 'a');
       const ls = await same.sp.list();
       assert.deepStrictEqual([ls.likely.length, ls.cards.length], [0, 1]);
+      // « Annuler » juste après : la carte revient avec sa question, après un redémarrage aussi, et ne se range plus seule
+      const [one1, two1] = [setup(trips, [spent('a', 'Train', 8.6, '2026-12-11')]), (l2) => [l2.likely.map((c) => c.date), l2.cards.map((c) => c.date)]];
+      const { key: tied } = (await one1.sp.list()).likely[0];
+      await assert.rejects((async () => one1.sp.unsame(tied))(), (e) => e.status === 409, 'rien à défaire');
+      await one1.sp.same(tied, 'a');
+      const before = JSON.stringify(one1.db.expenses);
+      assert.deepStrictEqual(one1.sp.unsame(tied), { ok: true });
+      assert.deepStrictEqual(two1(await one1.sp.list()), [['2026-12-11'], ['2026-12-13']]);
+      assert.strictEqual(one1.sp.purchases().find((c) => c.key === tied).open, false);
+      assert.deepStrictEqual([one1.db.posts.length, JSON.stringify(one1.db.expenses)], [0, before], 'rien ne bouge dans Mes Dépenses');
+      // reliée par la banque, rangée toute seule ou partie : ce n'est pas sa réponse, rien ne se défait
+      const card1 = one1.sp._cards().find((c) => c.key === tied);
+      for (const put of [() => one1.sp.bankTook(card1, 'a'), () => one1.sp.markSettled(card1, 'a'), () => one1.sp._mark(card1, 'sent', { remoteId: 'a' })]) {
+        put();
+        await assert.rejects((async () => one1.sp.unsame(tied))(), (e) => e.status === 409);
+        assert.ok(one1.sp._done(card1));
+        for (const id of card1.marks) delete one1.sp.state.mails[id];
+      }
       // le premier ajouté par Cortex : le second reste nouveau
       const sent = setup(trips, []);
       const both = (await sent.sp.list()).cards;
@@ -448,8 +466,7 @@ async function onScreen() {
       await send.click();
       await page.waitForSelector('.sp-card', { state: 'detached' });
       assert.strictEqual(await page.textContent('#spPile [data-said]'), 'Baskets : ajoutée');
-      assert.match(await page.textContent('#spPile .c-pile-none'), /C'est fini/);
-      assert.ok(await page.locator('#spPile .sp-help').isHidden(), 'plus rien à répondre : plus d\'aide');
+      assert.match(await page.textContent('#spPile .c-pile-none'), /Rien à faire, tout est rangé/);
       assert.deepStrictEqual(posts.map((b) => b.anyway.sort()), [['t'], ['a', 't'], ['a', 'b', 't']], 'seulement les dépenses montrées');
       assert.deepStrictEqual(errors, []);
       await ctx.close();
@@ -586,7 +603,7 @@ async function onScreen() {
       return { status: res.status, text, ...(JSON.parse(text || '{}')) };
     };
     try {
-      for (const [m, p] of [['GET', '/api/spending'], ['GET', '/api/spending/account'], ['POST', '/api/spending/account'], ['DELETE', '/api/spending/account'], ['POST', '/api/spending/send'], ['POST', '/api/spending/ignore'], ['POST', '/api/spending/unignore'], ['POST', '/api/spending/same'], ['POST', '/api/spending/read'], ['POST', '/api/spending/rescan']]) {
+      for (const [m, p] of [['GET', '/api/spending'], ['GET', '/api/spending/account'], ['POST', '/api/spending/account'], ['DELETE', '/api/spending/account'], ['POST', '/api/spending/send'], ['POST', '/api/spending/ignore'], ['POST', '/api/spending/unignore'], ['POST', '/api/spending/same'], ['POST', '/api/spending/unsame'], ['POST', '/api/spending/read'], ['POST', '/api/spending/rescan']]) {
         assert.strictEqual((await api(m, p, m === 'GET' || m === 'DELETE' ? null : {}, { 'X-Cortex-Chat': 'c1' })).status, 403, `${m} ${p} refusée à l'assistant`);
       }
       assert.strictEqual((await api('GET', '/api/spending')).account.connected, false);

@@ -4,7 +4,7 @@
 //    rien ne déborde, tout ce qui se touche fait 44 px, l'action du bas est à l'écran ;
 // 2. les parcours au doigt et le geste Retour ; 3. clavier ouvert, réseau coupé puis revenu, session finie ; 4. la voix.
 // Sauté sans Playwright. CORTEX_TOUR_SCENE filtre les scènes, CORTEX_TOUR_SIZE les tailles ; CORTEX_SHOTS = dossier des captures.
-/* global window, document, AudioContext, HTMLMediaElement, innerWidth, innerHeight, getComputedStyle, state, renderActions, history -- dans page.evaluate, côté page */
+/* global window, document, AudioContext, HTMLMediaElement, innerWidth, innerHeight, getComputedStyle, state, onLive, history -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +17,9 @@ process.env.CORTEX_DATA_DIR = path.join(base, 'data');
 delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
 const plain = (s) => 'plain:' + Buffer.from(s).toString('base64');
 const b64 = (s) => `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`;
-const eml = ({ from, subject, date, id, text, to = 'moi@gmail.com' }) => Buffer.from([`From: ${from}`, `To: ${to}`, `Subject: ${b64(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${id}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', '', text, ''].join('\r\n'));
+const eml = ({ from, subject, date, id, text, file, to = 'moi@gmail.com' }) => Buffer.from([`From: ${from}`, `To: ${to}`, `Subject: ${b64(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${id}`, 'MIME-Version: 1.0',
+  ...(file ? ['Content-Type: multipart/mixed; boundary=XX', '', '--XX'] : []), 'Content-Type: text/plain; charset=utf-8', '', text,
+  ...(file ? ['--XX', `Content-Type: text/plain; name="${b64(file[0])}"`, `Content-Disposition: attachment; filename="${b64(file[0])}"`, 'Content-Transfer-Encoding: base64', '', Buffer.from(file[1]).toString('base64').replace(/.{76}/g, '$&\r\n'), '--XX--'] : []), ''].join('\r\n'));
 const dayN = (n) => T.ymd(T.addDays(new Date(), n));
 const local = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).toISOString(); };
 const LONG = 'Rédiger le compte rendu de la visite du musée des Confluences avec les photos et les légendes';
@@ -32,7 +34,8 @@ function fakes() {
   window.fetch = async (url, o = {}) => {
     const p = String(url);
     if (W.down && p.startsWith('/')) throw new TypeError('Failed to fetch');
-    if (W.out && p.startsWith('/api/')) return json({ error: 'Session finie.' }, 401);
+    // une écriture seulement : une lecture de fond, refusée avant le toucher, mènerait à la connexion sans lui
+    if (W.out && p.startsWith('/api/') && o.method && o.method !== 'GET') return json({ error: 'Session finie.' }, 401);
     if (p === '/api/tts' && !o.method) return json({ available: true });
     if (p === '/api/stt' && !o.method) return json({ available: true });
     if (p === '/api/stt') return json({ text: W.heard });
@@ -94,7 +97,7 @@ function fakes() {
   const CLAIRE = 'Attestation à rendre avant vendredi';
   const messages = [
     { raw: eml({ from: 'moi@gmail.com', to: 'claire.durand@ecole.exemple', subject: 'Dossier', date: at(9, 9, 0), id: '<s1@gmail.com>', text: 'Bonjour' }), 'X-GM-LABELS': ['\\Sent'] },
-    { raw: eml({ from: 'Claire Durand <claire.durand@ecole.exemple>', subject: CLAIRE, date: at(0, 0, 1), id: '<a1@ecole.exemple>', text: `Bonjour Camille,\n\nPeux-tu me renvoyer ton attestation avant vendredi ?\n\n${'Elle est demandée pour chaque sortie. '.repeat(30)}\n\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas/toute/seule/du/tout\n\nClaire Durand` }), 'X-GM-LABELS': ['\\Inbox'] },
+    { raw: eml({ from: 'Claire Durand <claire.durand@ecole.exemple>', subject: CLAIRE, date: at(0, 0, 1), id: '<a1@ecole.exemple>', text: `Bonjour Camille,\n\nPeux-tu me renvoyer ton attestation avant vendredi ?\n\n${'Elle est demandée pour chaque sortie. '.repeat(30)}\n\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas/toute/seule/du/tout\n\nClaire Durand`, file: ['Règlement des sorties et des voyages scolaires de l\'année, version définitive.txt', `Article premier. ${'Chaque élève apporte son attestation. '.repeat(60)}\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas/toute/seule/du/tout`] }), 'X-GM-LABELS': ['\\Inbox'] },
     ...Array.from({ length: 24 }, (_, i) => ({ raw: eml({ from: `Le club de basket de Lyon et de sa région <club${i}@club.exemple>`, subject: `Match numéro ${i}, convocation et horaires du samedi`, date: at(1 + i, 9, 0), id: `<m${i}@club.exemple>`, text: `Rendez-vous ${i}` }), 'X-GM-LABELS': ['\\Inbox'] })),
   ];
   const imap = env.hoodiecrow()({ plugins: ['SPECIAL-USE', 'X-GM-EXT-1', 'UIDPLUS'], users: { 'moi@gmail.com': { password: 'testpass' } }, storage: { INBOX: { messages: [] }, '': { separator: '/', folders: { '[Gmail]': { flags: ['\\Noselect'], folders: { Brouillons: { 'special-use': '\\Drafts', messages: [] }, Corbeille: { 'special-use': '\\Trash', messages: [] }, 'Tous les messages': { 'special-use': '\\All', messages } } } } } } });
@@ -144,6 +147,7 @@ function fakes() {
     m.setDefaultTimeout(15000); // la CI, quatre pages à la fois
     m.on('pageerror', (e) => errors.push(e.message));
     await m.addInitScript(fakes);
+    await m.addInitScript(() => { try { localStorage.setItem('cortex.welcome', '1'); } catch { /* */ } }); // le tout début passé : il a son essai (test_welcome)
     if (safe) await (await ctx.newCDPSession(m)).send('Emulation.setSafeAreaInsetsOverride', { insets: safe });
     await m.goto(`http://localhost:${srv.port}${url}`, { waitUntil: 'load' });
     if (text) await m.addStyleTag({ content: `html { -webkit-text-size-adjust: ${text}%; }` });
@@ -179,11 +183,14 @@ function fakes() {
     'plus-depense': async (m) => { await m.click('#plus'); await m.fill('#addInput', 'café 2,50 hier'); await m.waitForSelector('#addBox .c-add-got:not([hidden])'); },
     mails: async (m) => { await m.click('#mailsTab'); await m.waitForSelector('#mlist .ml, #mlist .c-void'); },
     mail: async (m) => { await m.click('#mailsTab'); await m.locator('#mlist [data-mid]', { hasText: CLAIRE }).click(); await m.waitForSelector('#mailIn .mv-body'); },
+    'piece-jointe': async (m) => { await SCREENS.mail(m); await m.click('#mailIn [data-att]'); await m.waitForSelector('#attText:not([hidden])'); },
     'mail-plus': async (m) => { await SCREENS.mail(m); await m.click('#mMore'); },
     reponse: async (m) => { await SCREENS.mail(m); await m.click('#mReply'); await m.waitForFunction(() => document.querySelector('#rToLine').textContent.includes('@')); await m.fill('#rBody', 'Bonjour Madame,\n\nVoici mon attestation.'); },
     'reponse-champs': async (m) => { await SCREENS.reponse(m); await m.click('#rToLine'); },
     'reponse-fichier': async (m) => { await SCREENS.reponse(m); await m.click('#rAttach'); await m.fill('#fq', 'attestation'); await m.waitForSelector('#flist .act'); },
     notes: async (m) => { await m.click('#notesBtn'); await m.waitForSelector('#nlist .nitem, #nlist .dnote'); },
+    'note-nouvelle': async (m) => { await SCREENS.notes(m); await m.click('#nnew'); await m.fill('#wTitle', LONG); await m.fill('#wText', `${LONG} : `.repeat(12)); },
+    'note-modifier': async (m) => { await SCREENS.notes(m); await m.locator('#nlist .nitem', { hasText: 'Suites numériques' }).first().click(); await m.waitForSelector('#nedit:not([hidden])'); await m.click('#nedit'); await m.waitForSelector('#writeBox:not([hidden])'); },
     'notes-lien': async (m) => { await SCREENS.notes(m); await m.fill('#q', 'https://exemple.fr/article'); },
     note: async (m) => { await SCREENS.notes(m); await m.click('#find'); await m.fill('#nq', 'suites'); await m.locator('#nfound .nitem', { hasText: 'Suites numériques' }).first().click(); await m.waitForSelector('#nbody table'); },
     recherche: async (m) => { await m.click('#find'); await m.fill('#nq', 'note'); await m.waitForSelector('#nfound .nitem .t'); await m.waitForTimeout(300); },
@@ -195,13 +202,14 @@ function fakes() {
       await reply(m, { type: 'tool', label: 'Cherche dans tes notes' }, { type: 'text', delta: `Tu en es à la **limite** : voir [[Cours/Suites numériques]].\n\n1. Relire la preuve\n2. Refaire l'exercice 12\n\n| Suite | Terme général | Limite |\n|---|---|---|\n| arithmétique | u0 + nr | infinie |\n\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas` }, { type: 'sources', items: [{ kind: 'note', id: 'Cours/Suites numériques', label: 'Suites numériques' }, { kind: 'web', url: 'https://exemple.fr/', label: 'exemple.fr' }] }, 'end');
       await m.waitForSelector('.bot .srcs');
     },
-    'assistant-cartes': async (m) => { await SCREENS['assistant-reponse'](m); await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS); },
+    'assistant-cartes': async (m) => { await SCREENS['assistant-reponse'](m); await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS); },
     conversations: async (m) => { await m.click('#chatTab'); await m.click('#chats'); await m.waitForSelector('#clist .citem, #clist .dnote'); await m.waitForTimeout(150); },
     fiches: async (m) => { await m.click('#day [data-review]'); await m.waitForSelector('#rq p, #rq *'); await m.waitForSelector('#rshow:not([hidden])'); },
     'fiches-reponse': async (m) => { await SCREENS.fiches(m); await m.click('#rshow'); },
     'fiches-paquets': async (m) => { await SCREENS.fiches(m); await m.click('#rdecks'); },
     reglages: async (m) => { await m.click('#more'); await m.waitForTimeout(200); },
     'reglages-bas': async (m) => { await m.click('#more'); await m.waitForTimeout(200); await m.$eval('#moreBox .scr', (x) => { x.scrollTop = x.scrollHeight; }); },
+    calendrier: async (m) => { await m.click('#day [data-cal]'); await m.waitForSelector('#calDay .c-sec'); await m.waitForFunction(() => !document.querySelector('#calDay [aria-busy]')); },
     mois: async (m) => { await m.click('#more'); await m.click('#monthBtn'); await m.waitForSelector('.dmgrid'); },
     vu: async (m) => { await m.click('#more'); await m.click('#seeing'); await m.waitForSelector('#seenBody li'); },
     'voix-reglage': async (m) => { await m.click('#more'); await m.click('#voiceset'); await m.waitForTimeout(200); },
@@ -216,12 +224,12 @@ function fakes() {
       await m.evaluate(() => window.__t.speak(0));
       await m.waitForFunction(() => window.__t.chats.length);
       await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt. ' + 'Voici une réponse longue, qui doit défiler dans sa zone sans pousser les boutons hors de l\'écran. '.repeat(8) });
-      await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS);
+      await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS);
       await m.waitForFunction(() => document.getElementById('voice').dataset.phase === 'speak');
       await m.waitForFunction(() => !document.getElementById('vcards').hidden).catch(() => {});
     },
   };
-  const EMPTY = ['jour', 'plus', 'mails', 'notes', 'recherche-rien', 'assistant', 'conversations', 'reglages', 'mois', 'valider'];
+  const EMPTY = ['jour', 'plus', 'mails', 'notes', 'recherche-rien', 'assistant', 'conversations', 'reglages', 'calendrier', 'mois', 'valider'];
 
   // ce qui ne va pas à l'écran : déborde, trop petit pour un doigt, une action hors de l'écran
   const look = (m) => m.evaluate(() => {
@@ -240,7 +248,7 @@ function fakes() {
       if (/auto|scroll/.test(s.overflowY) && x.scrollWidth > x.clientWidth + 1 && !/^(PRE|TABLE)$/.test(x.tagName) && !x.matches('.c-chips, #nkinds, .c-kinds, .c-facts, table, pre, .katex-display')) bad.push(`défile de côté : ${name(x)} ${x.scrollWidth} > ${x.clientWidth}`);
       if (x.matches('button, a[href], summary, input:not([type=file]):not([type=hidden]), textarea, select, [role=button]')) {
         const box = x.matches('input[type=checkbox], input[type=radio], input[type=date]') && x.closest('label') ? x.closest('label').getBoundingClientRect() : x.closest('.c-add') && x.matches('textarea') ? x.closest('.c-add').getBoundingClientRect() : r;
-        if ((box.height < 43.5 || (box.width < 43.5 && !x.matches('.dmday, .dmgrid button'))) && !x.closest('p, li, td, .body, .nbody, .mv-body') && !x.matches('a.wl')) bad.push(`trop petit (${Math.round(box.width)} × ${Math.round(box.height)}) : ${name(x)}`);
+        if ((box.height < 43.5 || (box.width < 43.5 && !x.matches('.dmday, .dmgrid button, .cal-d'))) && !x.closest('p, li, td, .body, .nbody, .mv-body') && !x.matches('a.wl')) bad.push(`trop petit (${Math.round(box.width)} × ${Math.round(box.height)}) : ${name(x)}`);
       }
       // un texte coupé sans points de suspension
       if (x.matches('button, .c-chip, h1, h2') && x.scrollWidth > x.clientWidth + 2 && s.textOverflow !== 'ellipsis' && s.overflowX !== 'visible') bad.push(`texte coupé : ${name(x)}`);
@@ -333,6 +341,12 @@ function fakes() {
       await SCREENS.mail(m); await m.click('#mAsk'); await at1(m, 'chat'); await ask(m, 'Que dois-je faire ?'); await reply(m, { type: 'text', delta: 'Renvoie-la.' }, 'end');
       await backs(m, 'mails mailBox', 'mails', 'day');
       await SCREENS.mail(m); await m.click('#mAsk'); await at1(m, 'chat'); await m.evaluate(() => document.activeElement.blur()); await m.click('#notesBtn'); await at1(m, 'notes'); await backs(m, 'day'); // l'onglet touché : plus de mail derrière
+    },
+    async 'écrire une note, Retour à la note, puis à la liste'(m) {
+      await SCREENS['note-modifier'](m); await at1(m, 'notes nread writeBox'); await backs(m, 'notes nread', 'notes', 'day');
+    },
+    async 'un mail, sa pièce jointe, puis Retour au mail'(m) {
+      await SCREENS['piece-jointe'](m); await at1(m, 'mails mailBox attBox'); await backs(m, 'mails mailBox', 'mails', 'day');
     },
     async 'un mail, une tâche, puis Retour au mail'(m) {
       await SCREENS.mail(m); await m.click('#mMore'); await backs(m, 'mails mailBox'); await m.click('#mTask'); await at1(m, 'mails addBox mailBox'); await backs(m, 'mails mailBox', 'mails', 'day');
@@ -427,7 +441,7 @@ function fakes() {
       assert.strictEqual(await m.inputValue(kept[1]), kept[2]);
     };
   }
-  // ---------- 4. la voix : on en sort toujours, et une carte attend le doigt ----------
+  // ---------- 4. la voix : on en sort toujours ; une carte attend le doigt ou un « ok », donc le micro se rouvre ----------
   const EXITS = { 'la croix': (m) => m.click('#vclose'), Retour: back, 'Écrire': (m) => m.click('#vtype') };
   const STATES = {
     écoute: async () => {},
@@ -437,10 +451,17 @@ function fakes() {
   };
   for (const [s, go] of Object.entries(STATES)) for (const [e, leave] of Object.entries(EXITS)) WALKS[`voix : ${s}, on sort par ${e}`] = async (m) => { await SCREENS.voix(m); await go(m); await leave(m); await at1(m, 'chat'); await silent(m); await backs(m, 'day'); };
   Object.assign(WALKS, {
+    async 'voix, mains libres coupé : une carte, et le micro reste fermé'(m) {
+      await SCREENS.voix(m); await m.click('#vhands'); assert.match(await m.innerText('#vhands'), /non/); await listening(m); await say(m);
+      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS.slice(1)); await reply(m, 'end');
+      await m.waitForSelector('#vcards:not([hidden])'); await phase(m, 'idle'); await silent(m);
+      await m.click('#vcardsGo'); await at1(m, 'chat'); assert.ok(await m.locator('#log .card').last().isVisible()); await silent(m);
+    },
     async 'voix : une carte proposée se montre au doigt'(m) {
       await SCREENS.voix(m); await say(m);
-      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS.slice(1)); await reply(m, 'end');
-      await m.waitForSelector('#vcards:not([hidden])'); await phase(m, 'idle'); await snap(m, 'clair-voix-carte'); assert.deepStrictEqual(await look(m), []);
+      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS.slice(1)); await reply(m, 'end');
+      await m.waitForSelector('#vcards:not([hidden])'); await listening(m); assert.ok(await m.evaluate(() => window.__t.tracks.some((t) => t.readyState === 'live')), 'il réécoute : « ok » suffit');
+      assert.match(await m.innerText('#vcardsText'), /dis « ok », ou touche-/); await snap(m, 'clair-voix-carte'); assert.deepStrictEqual(await look(m), []);
       await m.setViewportSize({ width: 844, height: 390 }); assert.deepStrictEqual(await look(m), []); await snap(m, 'paysage-voix-carte'); await m.setViewportSize({ width: 390, height: 844 });
       await m.click('#vcardsGo'); await at1(m, 'chat');
       const r = await m.locator('#log .card').last().evaluate((x) => { const b = x.getBoundingClientRect(); return [b.top, b.bottom, document.getElementById('f').getBoundingClientRect().top]; });

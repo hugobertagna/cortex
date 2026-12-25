@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, nativeImage, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session, nativeTheme, net } = require('electron');
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
+const { prepareFolder } = require('../lib/start-folder'); // what an empty folder of notes receives
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
 const { sendCapture, captureContext } = require('../lib/capture-app'); // a line of the quick capture, written on the server
 const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
@@ -15,7 +16,6 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const SEED = path.join(ROOT, 'vault');
 const ICON = path.join(__dirname, 'icon.png');
 const TRAY_ICON = path.join(__dirname, process.platform === 'win32' ? 'tray.ico' : 'icon.png'); // 16 to 64 px: crisp at 100 % to 400 %
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
@@ -58,22 +58,7 @@ function writeConfig(patch) {
 const currentVault = () => startVault(readConfig().vault, app.getPath('documents')) || DEFAULT_VAULT;
 
 // ---------- vault seeding (works from inside app.asar) ----------
-function copyDir(src, dst, { onlyTemplates = false } = {}) {
-  fs.mkdirSync(dst, { recursive: true });
-  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    if (e.name.startsWith('.') || e.name === '_brain') continue;
-    if (onlyTemplates && e.name !== '_templates' && e.name !== 'CLAUDE.md') continue;
-    const s = path.join(src, e.name);
-    const d = path.join(dst, e.name);
-    if (e.isDirectory()) copyDir(s, d);
-    else if (!fs.existsSync(d)) fs.writeFileSync(d, fs.readFileSync(s));
-  }
-}
-function prepareVault(dir, { full }) {
-  fs.mkdirSync(dir, { recursive: true });
-  const empty = fs.readdirSync(dir).filter((n) => !n.startsWith('.')).length === 0;
-  if (empty && fs.existsSync(SEED)) copyDir(SEED, dir, { onlyTemplates: !full });
-}
+const prepareVault = (dir, { full }) => prepareFolder(dir, { root: ROOT, full }); // lib/start-folder.js
 
 // ---------- Anthropic API key: encrypted with Windows DPAPI (safeStorage), never written in clear ----------
 function getApiKey() {

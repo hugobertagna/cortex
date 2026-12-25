@@ -83,6 +83,12 @@ button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
 .c-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: c-spin .8s linear infinite; flex: none; } @keyframes c-spin { to { transform: rotate(1turn); } }
 .c-meter { height: 6px; border-radius: 4px; background: var(--st-well); overflow: hidden; display: flex; gap: 2px; } .c-meter i { display: block; background: var(--check-line); border-radius: 0 4px 4px 0; } .c-meter i.c-add { background: var(--accent); } .c-meter.over i.c-add { background: var(--late); }
 
+/* ce que Cortex demande (public/health-view.js) : le plus grave et son bouton, les autres repliées dessous */
+.need { flex-wrap: wrap; align-items: center; padding: 7px 8px 7px 14px; } .need .i { margin-top: 0; } .need p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.need .c-b { background: var(--st-tile); flex: none; } .need .c-b:hover { background: var(--sel); } .c-say .need-x .i { color: var(--fg2); }
+.need-more { border: 0; padding: 0; margin-left: 4px; background: none; color: var(--fg); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.need ul { flex-basis: 100%; list-style: none; margin: 0; padding: 0 44px 4px 32px; } .need ul[hidden] { display: none; } .need li { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 5px 0; border-top: 1px solid var(--st-line); }
+
 /* case d'ajout (public/add-box.js) : le texte est tapé dans le champ, posé sur sa copie surlignée, qui lui donne sa hauteur */
 .c-add { position: relative; display: flex; align-items: flex-start; gap: 6px; background: var(--ink-well); color: var(--ink-well-fg); border-radius: 16px; padding: 13px 10px 13px 16px; min-height: 54px; }
 .c-add > .i { width: 18px; height: 28px; } .c-add .c-ib { color: var(--ink-well-fg2); margin: -4px 0; } .c-add .c-ib:hover { background: color-mix(in srgb, var(--ink-well-fg) 12%, transparent); color: var(--ink-well-fg); }
@@ -110,6 +116,8 @@ button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
 .c-pos .c-ib[aria-disabled="true"] { opacity: .4; cursor: default; } .c-pos .c-ib[aria-disabled="true"]:hover { background: none; }
 .c-pile { position: relative; } .c-pile[hidden], .c-pile > .under[hidden] { display: none; } .c-pile > .under { position: absolute; left: 14px; right: 14px; bottom: -8px; height: 40px; border-radius: 0 0 var(--r-tile) var(--r-tile); background: var(--st-tile); border: 1px solid var(--st-line); opacity: .65; }
 .c-card { position: relative; background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); padding: 18px 20px; display: grid; gap: 14px; box-shadow: 0 6px 20px var(--st-shadow); }
+/* arrivé à l'instant : un second appui au même endroit passe à côté (public/pile.js) */
+.c-new :is(button, a, summary, select, [type="checkbox"], [type="radio"], label:has([type="checkbox"], [type="radio"])) { pointer-events: none; } .c-new button[data-pv="hold"][data-pv] { pointer-events: auto; }
 .c-card.c-go-ok { animation: c-gok .32s var(--ease) forwards; } .c-card.c-go-no { animation: c-gno .26s ease-in forwards; } .c-card.c-come { animation: c-come .3s var(--ease); }
 @keyframes c-gok { to { transform: translateX(46px) rotate(1.5deg); opacity: 0; } } @keyframes c-gno { to { transform: translateY(26px); opacity: 0; } } @keyframes c-come { from { transform: translateY(10px) scale(.98); opacity: 0; } }
 .c-amount { font: 600 40px/1 var(--num); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
@@ -126,6 +134,9 @@ button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
 /* « Trier tout seul ce qui est sûr » (public/auto-sort.js) */
 .as-row { display: flex; align-items: center; gap: 14px; cursor: pointer; } .as-row b { display: block; font-weight: 600; color: var(--fg); } .as-row small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--fg2); } .as-busy:empty { display: none !important; }
 .as-row .c-sw:disabled { opacity: .5; cursor: default; }
+/* « Allumer et répondre », sous une réponse de l'assistant (public/assistant-money.js) */
+.am-offer { flex: 1 1 100%; display: grid; justify-items: start; gap: 8px; } .am-offer .c-b.main { grid-area: auto; /* .main est aussi le cadre de la page */ min-height: 44px; } .am-offer small { font-size: 12.5px; line-height: 1.4; color: var(--fg2); }
+.as-note { margin: 8px 0 0; font-size: 13px; color: var(--fg2); } #spAuto { margin-top: 14px; }
 /* ce qu'un tri a fait (public/app/pending.js, public/auto-sort.js) */
 .sort-run { font-size: 13.5px; } .sort-run summary { cursor: pointer; min-height: 30px; line-height: 30px; font-weight: 600; } .sort-run h4 { margin: 8px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--fg2); } .sort-run p { margin: 8px 0; color: var(--fg2); }
 .sort-run ul { list-style: none; margin: 0; padding: 0; } .sort-run li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--st-line); } .sort-run li span { min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }

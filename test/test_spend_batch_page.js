@@ -2,7 +2,7 @@
 // Ce qui est coché d'avance, le nombre et le total du bouton à chaque coche, corriger sans perdre les coches, écarter et
 // remettre, un clic = un envoi (double clic, réponse perdue, deux écrans), l'arrêt au milieu, le bilan, la session finie.
 // Faux Mes Dépenses, faux Tricount, achats inventés ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, goScreen -- dans page.evaluate, côté page */
+/* global document, innerWidth, goScreen, pendLoad, pendLots, pendPiles, spendReload, spendLots, spendPile, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -57,7 +57,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     Object.assign(srv.tricountCards, { marks: {} });
     app.db.expenses = expenses; app.db.fail = null; app.db.seen = [];
-    b.gapMs = 5;
+    Object.assign(b, { gapMs: 5, delayMs: 0 }); // l'attente avant le départ : test_spend_lots_page
     srv.spending.rescan();
     await srv.spending.list({ fresh: true });
   };
@@ -81,9 +81,13 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
   const enter = async (m) => {
     if (m.phone) { if (await m.isHidden('#pendBox')) await m.click('[data-pend]'); } else {
       // la page qui démarre remet l'accueil à la fin (boot.js) : l'écran est redemandé jusqu'à ce qu'il y soit
-      await m.waitForFunction(async () => { if (document.querySelector('#spendView').classList.contains('hidden')) await goScreen('spend'); return !document.querySelector('#spMany').classList.contains('hidden') && !document.querySelector('#spendView').classList.contains('hidden'); }, null, { polling: 150 });
+      await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return !document.querySelector('#spendView').classList.contains('hidden') && spendState.read && spendState.batch; }, null, { polling: 150 });
     }
-    await m.click(m.phone ? '#pendMany' : '#spMany');
+    // la question « Prêtes à partir », l'envoi en route ou son bilan, sinon « Plus »
+    const ask = m.locator('#spPile [data-sl="add"]');
+    const busy = m.locator(m.phone ? '#pendMany' : '#spMany');
+    await m.waitForFunction((p) => { const l = p ? pendLots() : spendLots(); if (!l.known()) return false; if (l.has('add')) (p ? pendPiles().spend : spendPile()).go('l:add'); return true; }, m.phone);
+    if (await ask.isVisible()) await ask.click(); else if (await busy.isVisible()) await busy.click(); else { await m.click('#acPlus'); await m.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Envoyer plusieurs' }).click(); }
     await m.waitForSelector('.sb-row, .sb .c-void');
   };
   const main = (m) => m.innerText('[data-sb-send]');
@@ -116,10 +120,10 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
         assert.strictEqual(await main(m), said(54, c), who);
         assert.strictEqual(await checked(m), 54);
         assert.ok(!(await m.innerText('.sb-list')).includes('Roxy'), 'peut-être déjà là : elle garde sa carte');
-        assert.match(await m.innerText('.sb-aside'), /Une autre garde sa carte/);
+        assert.match(await m.locator('.sb-aside').last().innerText(), /Une autre garde sa carte/);
         assert.match(await row(m, 'Jumel').innerText(), /même prix qu'une autre/);
         assert.match(await row(m, 'Zinzolin0').innerText(), /catégorie à vérifier/);
-        assert.match(await m.innerText('.sb-note'), /se retire dans Mes Dépenses, pas ici/);
+        assert.match(await m.innerText('.sb-note'), /se retire dans l.onglet « Dépenses »/);
         await fits(m, who);
         await snap(m, `lot-${who}-liste`);
         // une coche de moins, une corrigée : le bouton suit au centime, les coches restent
@@ -217,13 +221,13 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
     }
     await pc.locator('[data-sb-all]').click(); await pc.locator('[data-sb-all]').click();
     assert.strictEqual(await row(pc, 'Lunor').locator('.c-ck').isChecked(), false, '« Tout cocher » ne reprend pas l\'incertaine');
-    assert.strictEqual((await pc.innerText('.sb')).split('1 incertaine').length, 2, 'le bilan est dit une fois');
+    assert.strictEqual((await pc.innerText('#spBatchIn')).split('1 incertaine').length, 2, 'le bilan est dit une fois');
     await snap(tel, 'lot-telephone-bilan-coupure');
     app.db.arrive();
 
     // ---------- deux écrans à la fois : une seule fois ; l'autre voit l'envoi ----------
     await reset(Array.from({ length: 8 }, (_, i) => bill(WORDS[i], 10 + i, 3 + i)));
-    for (const m of [pc, tel]) { await m.reload({ waitUntil: 'load' }); await enter(m); await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 8); }
+    for (const m of [pc, tel]) { await m.reload({ waitUntil: 'load' }); await enter(m); await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 8 && !document.querySelector('.c-new')); }
     b.gapMs = 60;
     await Promise.all([pc, tel].map((m) => m.evaluate(() => document.querySelector('[data-sb-send]').click()))); // au même instant
     for (const m of [pc, tel]) await m.waitForSelector('[data-sb-stop]:not([hidden])');
@@ -253,6 +257,26 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
     await pc.waitForTimeout(200);
     assert.ok(await pc.locator('.sb-report').isVisible() && await pc.locator('[data-sb-stop]').isHidden(), 'le plus vieux état ne gagne pas');
     await pc.unroute('**/api/spending/batch');
+
+    // ---------- Mes Dépenses muette pendant qu'on coche : dit, jamais « rien à envoyer », et relu tout seul ----------
+    await reset([bill('Baker', 20, 5), bill('Lunor', 7, 4)]);
+    const { client } = srv.spending;
+    for (const m of [pc, tel]) {
+      await m.reload({ waitUntil: 'load' });
+      await enter(m);
+      await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 2);
+      await row(m, 'Lunor').locator('.c-ck').uncheck();
+      client.call = async () => { throw new Error('Mes Dépenses ne répond pas.'); };
+      srv.spending.cache = null;
+      await m.evaluate(() => (typeof pendLoad === 'function' ? pendLoad(true) : spendReload({ fresh: true })));
+      await m.waitForFunction(() => /La liste n'a pas pu être relue/.test(document.querySelector('.sb-top').textContent));
+      assert.ok(!(await m.innerText('.sb')).includes('Rien à envoyer'));
+      await fits(m, 'panne').catch((e) => { if (!/null/.test(String(e))) throw e; }); // sans ligne, pas de barre du bas
+      await snap(m, `lot-${m.phone ? 'telephone' : 'pc'}-panne`);
+      delete client.call; // elle répond de nouveau : rien à toucher
+      await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 2 && !/pas pu être relue/.test(document.querySelector('.sb-top').textContent));
+      assert.deepStrictEqual([await main(m), app.db.expenses.length], [said(1, 2000), 0], 'ses coches sont là, rien n\'est parti');
+    }
 
     // ---------- une dépense qui arrive pendant qu'on coche n'entre pas dans le total ----------
     await reset([bill('Baker', 20, 5)].concat(bill('Lunor', 7, 4)));

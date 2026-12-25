@@ -4,9 +4,11 @@
    School (public/school.js, lib/school.js): public and school holidays next to the date, the lessons of a timetable grouped,
    the test to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): what waits today, the decks in #dashDecks.
+   The days (events, public holidays) are kept by CortexDays (public/agenda-days.js): the arrows of « Les jours suivants » draw what
+   is already read, and never read the rest of the page again. « Calendrier » shows the same days in large (public/big-calendar.js).
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, icon, store, api, toast, toastError, openNote, openAccounts,
-   evDays, askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, expensesBlock, spendingBlock,
-   tricountBlock, bankBlock, openNewModal, goScreen, openFrameMenu, menuButton, addSend, addTold, addPhoto (public/app/screens.js) ;
+   askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, expensesBlock, spendingBlock,
+   tricountBlock, bankBlock, openNewModal, goScreen, openFrameMenu, menuButton, openAdd, addSend, addTold, addPhoto (public/app/screens.js) ;
    CortexAdd (public/add-box.js), CortexAdded (public/added.js), CortexDashTime (public/dash-time.js).
    What is drawn is drawn again only when it changes (paint): the minute that passes takes neither the focus nor the scroll. */
 (() => {
@@ -15,6 +17,7 @@
   const F = window.CortexFlash;
   const D = window.CortexDashTime;
   const A = window.CortexAdded;
+  const W = window.CortexWelcome;
   const DAYS = 6; // « Les jours suivants »
   const st = {
     lessonsOpen: false, // the lessons of today shown one by one
@@ -23,11 +26,10 @@
     aside: [], // the decks set aside, by data-fc-back
     data: null, error: null, seq: 0, visible: false, stale: true,
     page: 0, // « Les jours suivants »: how many times six days away
-    first: null, // first day shown there (AAAA-MM-JJ)
     rows: [], // the tasks on screen, by data-i
+    weekRows: [], // those of « Les jours suivants », by data-wi
     allTasks: false, allLate: false,
     pop: null, // the task whose menu is open
-    todayEvents: [],
     health: [], // the accounts in trouble on screen
     openDay: null, // the day opened (AAAA-MM-JJ)
     fresh: null, // what was just added, highlighted where it shows: { hit(task) | hitEvent(event), until, seen }
@@ -43,6 +45,16 @@
   const hue = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   for (const [id, name] of [['#dashExamMore', 'more'], ['#dashDecksBtn', 'cards'], ['#dashPrev', 'left'], ['#dashNext', 'right']]) $(id).innerHTML = icon(name);
+
+  // ---------- the days already read (public/agenda-days.js) ----------
+  const firstDay = () => plusDays(today(), 1 + DAYS * st.page); // of « Les jours suivants »
+  const agenda = window.CortexDays.create({
+    read: (from, days) => api(`/api/dashboard?only=days&from=${from}&days=${days}`),
+    changed: (from, to) => {
+      if (st.visible && from <= plusDays(firstDay(), DAYS - 1) && to >= firstDay()) drawDays();
+      big.refresh();
+    },
+  });
 
   // ---------- drawing: only what changed, the focus given back ----------
   const BOXES = ['#dashSummary', '#dashDay', '#dashExam', '#dashHomework', '#dashTasks', '#dashProjects', '#dashRead', '#dashWeek', '#dashDayOpen', '#dashCards', '#dashCardsAside'];
@@ -80,27 +92,28 @@
     const seq = ++st.seq;
     st.stale = false;
     if (!st.data) skeleton();
-    const td = today();
-    const first = plusDays(td, 1 + DAYS * st.page);
-    const last = plusDays(first, DAYS - 1);
-    // today is always read with the days shown (42 days at most: beyond, the events of today are those of the last load)
-    const from = first < td ? first : td;
-    const span = Math.round((dayOf(last > td ? last : td) - dayOf(from)) / 864e5) + 1;
-    const ask = span <= 42 ? { from, days: span } : { from: first, days: DAYS };
+    // the two weeks of today with those before and after: today, and the six days on each side of those shown first
+    const days = window.CortexDays.SPAN * window.CortexDays.MOST;
+    const from = window.CortexDays.startOf(window.CortexDays.blockOf(today()) - 1);
+    const held = agenda.hold(from, days);
     try {
-      const d = await api(`/api/dashboard?from=${ask.from}&days=${ask.days}`);
+      const d = await api(`/api/dashboard?from=${from}&days=${days}`);
       if (seq !== st.seq) return;
-      st.data = d; st.error = null; st.first = first;
-      if (span <= 42) st.todayEvents = (d.events || []).filter((e) => evDays(e).includes(td));
+      agenda.old(); // the other days are read again when they are wanted
+      agenda.put(from, days, d);
+      st.data = d; st.error = null;
     } catch (e) {
       if (seq !== st.seq) return;
       st.error = e.message || 'Erreur';
-    }
+    } finally { held(); }
     render();
+    if (!st.error) aim();
     readContext();
     weeklyLine();
     money();
   }
+  // the six days shown, those before and those after: an arrow finds them already read
+  const aim = () => { if (!big.isOpen()) agenda.want(plusDays(firstDay(), -DAYS), plusDays(firstDay(), 2 * DAYS - 1)); }; // the calendar over the page wants its own weeks
   function money() {
     expensesBlock(); // public/app/spending.js : celles qui reviennent, « Dépenses » de la barre
     spendingBlock(); // les dépenses des mails pour Mes Dépenses
@@ -177,11 +190,12 @@
     st.rows = [];
     const tasks = d.tasks || [];
     const fresh = (t) => !t.done || t.doneAt === td; // a task ticked today stays in sight, to untick it
-    const events = st.todayEvents.filter((e) => evDays(e).includes(td));
+    const { events, holiday } = agenda.day(td);
 
     $('#dashDate').innerHTML = `${esc(fmt(now, { weekday: 'long' }))} <span>${esc(fmt(now, { day: 'numeric', month: 'long' }))}</span>`;
-    renderSummary(d, tasks, events, td, now);
+    renderSummary(holiday, tasks, events, td, now);
     renderRing(tasks, td);
+    renderWelcome(d);
     renderDay(d, tasks.filter((t) => t.due && t.due < td && fresh(t)), tasks.filter((t) => t.due === td), events, td, now);
     renderReview(d, td);
     const list = tasks.filter(fresh);
@@ -191,20 +205,29 @@
     renderRead(d.readLater || []);
     lists.sync();
     renderWeek(d, td);
-    if (st.openDay) { if (st.openDay >= st.first && st.openDay <= plusDays(st.first, DAYS - 1)) drawDay(st.openDay); else closeDay({ focus: false }); }
+    if (st.openDay) { if (st.openDay >= firstDay() && st.openDay <= plusDays(firstDay(), DAYS - 1)) drawDay(st.openDay); else closeDay({ focus: false }); }
     restoreFocus(focus);
     if (st.enter) enter();
+    markFresh();
+    big.refresh();
+  }
+  // « Les jours suivants » alone: an arrow, or its days just read
+  function drawDays() {
+    if (st.error && !st.data) return; // the page says it does not load
+    const focus = keepFocus();
+    renderWeek(st.data || {}, today());
+    if (st.openDay) drawDay(st.openDay);
+    restoreFocus(focus);
     markFresh();
   }
 
   // the sentence: what is late (a click shows it), what is to do, then the next appointment
-  function renderSummary(d, tasks, events, td, now) {
+  function renderSummary(holiday, tasks, events, td, now) {
     const open = tasks.filter((t) => !t.done);
     const late = open.filter((t) => t.due && t.due < td).length;
     const due = open.filter((t) => t.due === td).length;
     const out = [];
-    const holiday = (d.holidays || []).find((h) => h.date === td);
-    if (holiday) out.push(`Férié : ${esc(holiday.name)}.`);
+    if (holiday) out.push(`Férié : ${esc(holiday)}.`);
     const todo = [late && `<button type="button" data-late="1">${late} en retard</button>`, due && `${plural(due, 'chose', 'choses')} à faire`].filter(Boolean);
     if (todo.length) out.push(todo.join(' et ') + '.');
     const timed = events.filter((e) => !e.allDay).sort((a, b) => a.start.localeCompare(b.start));
@@ -257,6 +280,22 @@
     return `<button type="button" class="c-ln${over ? ' past' : cur ? ' cur' : ''}" data-ev="${esc(e.id)}"><span class="w">${when}</span><span class="t">${marked(e.title, !over && S.isExam(e.title, { lesson: e.lesson }))}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`;
   }
   const LATE_FIRST = 3; // more than one over: the first ones, and a button for the others
+  // the first opening, Cortex still empty: three ways to begin
+  const WAYS = [['add', 'Noter une chose à faire', 'Écris-la comme tu parles, Cortex la range au bon jour.'], ['accounts', 'Brancher mes mails et mon agenda', 'Google, iCloud ou Outlook. Tu choisis ce qu\'il voit.'], ['folders', 'Retrouver mes notes', 'Un dossier de notes ou de cours que tu as déjà.']];
+  function renderWelcome(d) {
+    const box = $('#welcome');
+    const on = W.shown(d);
+    if (on && box.hidden) box.innerHTML = W.html(WAYS);
+    box.hidden = !on;
+  }
+  function welcomeGo(way) {
+    W.close();
+    $('#welcome').hidden = true;
+    if (way === 'accounts') return openAccounts();
+    if (way === 'folders') return openPrefs('folders');
+    $('#dashInput').focus();
+  }
+
   function renderDay(d, late, due, events, td, now) {
     const box = $('#dashDay');
     box.removeAttribute('aria-busy');
@@ -283,8 +322,8 @@
     const link = '<button type="button" class="c-b" data-accounts>Brancher un agenda</button>';
     if (!late.length && !due.length && !events.length) {
       html += hint(d.calendars ? "<b>Rien de prévu aujourd'hui.</b><p>Écris en haut ce que tu veux faire : ça se range ici.</p>"
-        : `<b>Rien de prévu aujourd'hui.</b><p>Écris ta première tâche en haut, ou branche ton agenda pour voir tes rendez-vous ici.</p>${link}`);
-    } else if (!d.calendars && !events.length) html += hint(`<p>Aucun agenda branché : tes rendez-vous viendront ici.</p>${link}`);
+        : `<b>Rien de prévu aujourd'hui.</b><p>Écris en haut une tâche ou un rendez-vous. Tu peux aussi brancher ton agenda.</p>${link}`);
+    } else if (!d.calendars && !events.length) html += hint(`<p>Tes rendez-vous viendront ici. Tu peux aussi brancher ton agenda.</p>${link}`);
     paint('#dashDay', html);
   }
 
@@ -411,32 +450,37 @@
   }
 
   // ---------- the six days after: a click on a day opens it in the tile ----------
-  function dayOff(d, ymd) { // on the right of the date: a public holiday, else the school holidays (their name on hover)
-    const name = (d.holidays || []).find((h) => h.date === ymd)?.name;
-    if (name) return [name, name];
-    const e = (d.events || []).find((x) => x.vacances && evDays(x).includes(ymd));
+  function dayOff({ holiday, events }) { // on the right of the date: a public holiday, else the school holidays (their name on hover)
+    if (holiday) return [holiday, holiday];
+    const e = events.find((x) => x.vacances);
     return e ? ['vacances', e.title] : ['', ''];
   }
   function renderWeek(d, td) {
-    const first = dayOf(st.first);
+    const first = dayOf(firstDay());
     const last = T.addDays(first, DAYS - 1);
     $('#dashWeekTitle').textContent = !st.page ? 'Les jours suivants'
       : `Du ${first.getMonth() === last.getMonth() ? first.getDate() : fmt(first, { day: 'numeric', month: 'long' })} au ${fmt(last, { day: 'numeric', month: 'long' })}`;
     $('#dashToday').hidden = !st.page;
+    st.weekRows = [];
     const cols = [];
+    let waits = false; let bad = false;
     for (let i = 0; i < DAYS; i++) {
       const date = T.addDays(first, i);
       const ymd = T.ymd(date);
-      const evs = (d.events || []).filter((e) => !e.vacances && evDays(e).includes(ymd));
+      const read = agenda.day(ymd);
+      if (!read.known) { if (read.failed) bad = true; else waits = true; }
+      const evs = read.events.filter((e) => !e.vacances);
       const tasks = (d.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
       const lines = lessonsGrouped(evs).map((e) => (e.lessons ? `<span class="wi"><span class="c-num">${hour(e.start)}</span> ${e.lessons.length} cours</span>`
         : `<span class="wi" data-we="${esc(e.id)}">${e.allDay || T.ymd(new Date(e.start)) !== ymd ? '' : `<span class="c-num">${hour(e.start)}</span> `}${marked(e.title, S.isExam(e.title, { lesson: e.lesson }))}</span>`))
-        .concat(tasks.map((t) => `<span class="wi todo${t.done ? ' done' : ''}" data-wi="${st.rows.push(t) - 1}">${subj(t.subject)}${marked(t.text, !t.done && S.isExam(t.text, { school: t.kind === 'devoir' }))}</span>`));
-      const [off, offName] = dayOff(d, ymd);
+        .concat(tasks.map((t) => `<span class="wi todo${t.done ? ' done' : ''}" data-wi="${st.weekRows.push(t) - 1}">${subj(t.subject)}${marked(t.text, !t.done && S.isExam(t.text, { school: t.kind === 'devoir' }))}</span>`));
+      if (!read.known && !read.failed) lines.unshift('<i class="c-sk"></i><i class="c-sk"></i>');
+      const [off, offName] = dayOff(read);
       const label = [`Ouvrir ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}`, offName, evs.length && plural(evs.length, 'rendez-vous', 'rendez-vous'), todoCount(tasks) && `${todoCount(tasks)} à faire`].filter(Boolean).join(', ');
       cols.push(`<button type="button" class="wd${ymd < td ? ' past' : ''}" data-open-day="${ymd}" aria-label="${esc(label)}"><span class="wh"><b class="c-num">${date.getDate()}</b><small>${ymd === td ? 'auj.' : fmt(date, { weekday: 'short' })}</small>${off ? `<em title="${esc(offName)}">${esc(off)}</em>` : ''}</span>${lines.join('')}</button>`);
     }
-    $('#dashWeek').removeAttribute('aria-busy');
+    if (waits) $('#dashWeek').setAttribute('aria-busy', 'true'); else $('#dashWeek').removeAttribute('aria-busy');
+    if (bad) cols.push(`<div class="t-hint" role="status"><p>L'agenda de ces jours ne se charge pas.</p><button type="button" class="c-b" data-days-retry>Réessayer</button></div>`);
     paint('#dashWeek', cols.join(''));
   }
 
@@ -446,7 +490,7 @@
     const box = $('#dashDayOpen');
     const td = today();
     const date = dayOf(ymd);
-    const evs = (st.data?.events || []).filter((e) => evDays(e).includes(ymd)); // each lesson on its own
+    const { events: evs, holiday } = agenda.day(ymd); // each lesson on its own
     const items = D.timed(evs, ymd);
     const range = D.dayRange(items);
     const span = range.to - range.from;
@@ -461,7 +505,6 @@
         + `<span class="c-num">${esc(hour(e.start))}</span><span class="bw"><b>${esc(e.title)}</b>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
     });
     const line = ymd === td && nowH >= range.from && nowH <= range.to ? `<i class="fnow" style="top:${at(nowH)}%" aria-hidden="true"></i>` : '';
-    const holiday = (st.data?.holidays || []).find((h) => h.date === ymd)?.name;
     const tags = (holiday ? `<span class="dtag">${esc(holiday)}</span>` : '') + evs.filter((e) => e.allDay).map((e) => `<button type="button" class="dtag" data-ev="${esc(e.id)}">${esc(e.title)}</button>`).join('');
     const mine = (st.data?.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
     const long = fmt(date, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -517,8 +560,9 @@
     const sig = JSON.stringify([st.data?.writable, st.data?.subjects, (st.data?.projects || []).map((p) => p.name)]);
     if (!st.data || (sig === ctx.sig && Date.now() - ctx.at < 3e5)) return;
     ctx = { at: Date.now(), sig };
-    const c = await window.CortexAddParse.context((p) => (p.startsWith('/api/dashboard') ? Promise.resolve(st.data) : api(p))).catch(() => null);
-    if (c) addBox.context(c); else ctx.at = 0;
+    const asked = window.CortexAddParse.context((p) => (p.startsWith('/api/dashboard') ? Promise.resolve(st.data) : api(p))).catch(() => null);
+    addBox.context(asked);
+    if (!await asked) ctx.at = 0;
   }
 
   // ---------- what was just added: the card under the box (public/added.js), and its line highlighted ----------
@@ -531,8 +575,8 @@
     if (!f) return;
     const now = Date.now();
     if (now > (f.seen ? f.seen + FRESH_MS : f.until)) { st.fresh = null; return; }
-    const ids = new Set(f.hitEvent ? [...(st.data?.events || []), ...st.todayEvents].filter(f.hitEvent).map((e) => e.id) : []);
-    const els = [...$$('#dash [data-i], #dash [data-wi]').filter((r) => f.hit?.(st.rows[r.dataset.i ?? r.dataset.wi])),
+    const ids = new Set(f.hitEvent ? agenda.all().filter(f.hitEvent).map((e) => e.id) : []);
+    const els = [...$$('#dash [data-i], #dash [data-wi]').filter((r) => f.hit?.(r.dataset.i ? st.rows[r.dataset.i] : st.weekRows[r.dataset.wi])),
       ...$$('#dashDay [data-ev], #dashWeek [data-we], #dashDayOpen [data-ev]').filter((e) => ids.has(e.dataset.ev || e.dataset.we))];
     if (!els.length) return;
     if (!f.seen) {
@@ -552,7 +596,7 @@
 
   async function submitAdd(kind, value) {
     added.close();
-    const before = new Set((st.data?.events || []).map((e) => e.id));
+    const before = new Set(agenda.all().map((e) => e.id));
     let sent;
     try { sent = await addSend(kind, value); } catch (e) { // refused, or its answer lost on the way: never « pas ajouté » for sure
       const f = A.failure(e, { where: kind === 'event' ? 'ton agenda' : kind === 'spend' ? 'Mes Dépenses' : kind === 'task' || kind === 'devoir' ? 'ta liste' : 'ton journal' });
@@ -601,6 +645,7 @@
     }
     return load();
   }
+  const tickInTurn = T.ticker((body) => api('/api/tasks/toggle', { method: 'POST', body }));
   // at once, before the answer: every line of the same task and the ring; the lists are drawn again once the note is
   // written, and not before the end of the stroke
   async function toggle(box) {
@@ -620,10 +665,10 @@
     }
     if (st.data) renderRing(st.data.tasks || [], td);
     const sent = Date.now();
-    try { await api('/api/tasks/toggle', { method: 'POST', body: { ...ref(t), done: on } }); } catch (e) {
-      toast(e.status === 409 ? 'Cette note a changé entre-temps : liste mise à jour.' : e.message, 3500);
-    }
+    const { last, error } = await tickInTurn(t, on, st.rows);
+    if (error) toast(error.status === 409 ? 'Cette note a changé entre-temps : liste mise à jour.' : error.message, 3500);
     await new Promise((r) => setTimeout(r, calm.matches ? 0 : Math.max(0, 440 - (Date.now() - sent))));
+    if (!last) return; // the next tick reads again
     painted.clear(); // the page was changed by hand: what the server says is drawn, even if it is what was there before
     load();
   }
@@ -708,9 +753,9 @@
   let evCur = null;
   let evSeq = 0; // one per opening of the window: a write ending later never closes or unlocks another event's
   const hmOf = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-  function openEvent(anchor) {
-    const e = [...(st.data?.events || []), ...st.todayEvents].find((x) => x.id === anchor.dataset.ev); // the ribbon: today, whatever week is shown
-    if (!e) return openNote(anchor.dataset.ev);
+  function openEvent(id, anchor) {
+    const e = agenda.find(id);
+    if (!e) return openNote(id);
     evCur = e;
     evSeq++;
     const s = new Date(e.start);
@@ -784,6 +829,28 @@
     const end = new Date(s.getTime() + len);
     if (end.getDate() === s.getDate()) $('#evPopEnd').value = hmOf(end.toISOString());
   });
+
+  // ---------- the calendar in large (public/big-calendar.js): the same days, the same windows ----------
+  const due = { of: null, days: new Map() }; // the tasks of st.data by day
+  function tasksOn(ymd) {
+    const list = st.data?.tasks || [];
+    if (due.of !== list) {
+      due.of = list; due.days = new Map();
+      for (const t of list) if (t.due) { if (!due.days.has(t.due)) due.days.set(t.due, []); due.days.get(t.due).push(t); }
+      for (const l of due.days.values()) l.sort((a, b) => Number(a.done) - Number(b.done));
+    }
+    return due.days.get(ymd) || [];
+  }
+  const big = window.CortexBigCal.mount($('#calModal'), {
+    day: agenda.day, tasks: tasksOn, want: agenda.want, group: lessonsGrouped, hour,
+    again() { agenda.old(); },
+    mark: (text, x) => (x.start ? marked(text, S.isExam(text, { lesson: x.lesson })) : subj(x.subject) + marked(text, !x.done && S.isExam(text, { school: x.kind === 'devoir' }))),
+    openEvent, openTask: (task, anchor) => openPop(anchor, task),
+    add: (ymd) => openAdd('event', null, ymd), // public/app/screens.js
+    closed: aim,
+  });
+  $('#dashCalOpen').addEventListener('click', big.open);
+
   // ---------- events ----------
   const dash = $('#dash');
   dash.addEventListener('change', (e) => { if (e.target.classList.contains('tcheck')) toggle(e.target); });
@@ -809,7 +876,7 @@
     if (put) { const d = st.decks[put.closest('[data-deck]').dataset.deck]; return d && setAside(d, true); }
     const back = t.closest('[data-fc-back]');
     if (back) { const d = st.aside[back.dataset.fcBack]; return d && setAside(d, false); }
-    const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev);
+    const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev.dataset.ev, ev);
     const note = t.closest('[data-note]'); if (note) return openNote(note.dataset.note);
     const more = t.closest('[data-more]');
     if (more) {
@@ -819,12 +886,14 @@
       render();
       return $$(late ? '#dashDay .c-is-late .ttext' : '#dashTasks .ttext')[n]?.focus(); // the first line that was hidden
     }
+    if (t.closest('[data-days-retry]')) { agenda.old(); aim(); return drawDays(); }
     if (t.closest('[data-retry]')) { st.error = null; return load(); }
+    if (t.closest('[data-w]')) return welcomeGo(t.closest('[data-w]').dataset.w);
     if (t.closest('[data-accounts]')) return openAccounts();
   });
   // Escape closes the opened day, not when it closes a popover first (the decks: #dashDecks is in #dash)
   dash.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.openDay && !e.defaultPrevented && !$$('[popover]').some((x) => x.matches(':popover-open'))) { e.stopPropagation(); closeDay(); } });
-  const move = (by) => { st.page = by === null ? 0 : st.page + by; load(); };
+  const move = (by) => { st.page = by === null ? 0 : st.page + by; aim(); drawDays(); };
   $('#dashPrev').addEventListener('click', () => move(-1));
   $('#dashNext').addEventListener('click', () => move(1));
   $('#dashToday').addEventListener('click', () => { move(null); $('#dashNext').focus(); });
@@ -863,57 +932,19 @@
   }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.visible) load(); });
 
-  // ---------- accounts that no longer update (public/errors.js troubles): what happened and the button that repairs ----------
-  // « × » hides a line until its problem changes (kept in the page's storage); the dot on « Réglages » stays
-  const HIDDEN = 'cortexHealthHidden';
-  const hiddenLines = () => { try { return JSON.parse(localStorage.getItem(HIDDEN) || '{}'); } catch { return {}; } };
-  const REPAIR = { reconnect: 'Reconnecter', sync: 'Réessayer' };
-  const HIDE_BTN = (what) => `<button type="button" class="icon-btn small dh-hide" data-dh="hide" title="${what}" aria-label="${what}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
-  let troubles = [];
-  function renderHealth() {
+  // ---------- ce que Cortex demande (public/health-view.js, lib/needs.js) : le plus grave, son bouton, les autres repliées ----------
+  let needHtml = '';
+  function renderNeeds() {
     const box = $('#dashHealth');
-    const hidden = hiddenLines();
-    const shown = troubles.filter((t) => hidden[t.id] !== t.key);
-    st.health = shown;
-    box.hidden = !shown.length;
-    if (shown.length > 1) { // several accounts: one line, « Mails et agendas » to see them, « × » hides them all
-      box.innerHTML = `<div class="dh-row" data-aid="*"><span class="dh-dot" aria-hidden="true"></span>`
-        + `<p class="dh-text"><b>${shown.length} comptes</b> ne se mettent plus à jour</p>`
-        + `<div class="dh-acts"><button type="button" class="link-btn small" data-dh="open">Mails et agendas</button>${HIDE_BTN('Masquer ces avertissements')}</div></div>`;
-      return;
-    }
-    box.innerHTML = shown.map((t) => {
-      const label = t.action === 'renew' ? (t.type === 'ics' ? 'Changer le lien' : 'Changer le mot de passe') : REPAIR[t.action];
-      return `<div class="dh-row" data-aid="${esc(t.id)}"><span class="dh-dot" aria-hidden="true"></span>`
-        + `<p class="dh-text"><b>${esc(t.label)}</b> ${esc(t.text)}</p>`
-        + `<div class="dh-acts"><button type="button" class="dh-go" data-dh="${esc(t.action)}">${esc(label)}</button>`
-        + `<button type="button" class="link-btn small" data-dh="open">Mails et agendas</button>`
-        + `${HIDE_BTN('Masquer cet avertissement')}</div></div>`;
-    }).join('');
+    const html = cortexNeeds.html(); // public/app/health.js
+    if (html === needHtml) return;
+    needHtml = html;
+    const key = box.contains(document.activeElement) ? ['need', 'needMore', 'needHide'].find((k) => k in document.activeElement.dataset) : null;
+    box.innerHTML = html;
+    box.hidden = !html;
+    if (key) (box.querySelector(key === 'needMore' ? '[data-need-more]' : '.c-b') || $('#dashInput')).focus({ preventScroll: true }); // redessiné : le clavier reste là
   }
-  $('#dashHealth').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-dh]');
-    if (!b) return;
-    const id = b.closest('[data-aid]').dataset.aid;
-    const t = troubles.find((x) => x.id === id);
-    const act = b.dataset.dh;
-    if (act === 'reconnect') return reconnectAccount(id);
-    if (act === 'renew') return renewAccount(id);
-    if (act === 'open') return openAccounts();
-    if (act === 'hide') {
-      // one entry per account, replaced at each « × »: an old one cannot match again (its key holds the last good
-      // sync), and an account being synced (out of troubles for a moment) keeps its line hidden
-      const h = { ...hiddenLines() };
-      for (const x of id === '*' ? st.health : [t]) if (x) h[x.id] = x.key;
-      try { localStorage.setItem(HIDDEN, JSON.stringify(h)); } catch { /* private mode */ }
-      return renderHealth();
-    }
-    if (act === 'sync') {
-      b.disabled = true;
-      b.textContent = 'Synchronisation…';
-      try { await api('/api/accounts/sync', { method: 'POST', body: { id } }); } catch (err) { toastError(err); b.disabled = false; b.textContent = REPAIR.sync; }
-    }
-  });
+  $('#dashHealth').addEventListener('click', (e) => cortexNeeds.click(e));
   // ---------- the tabs of the lists: one panel shown, the choice kept on this PC (store « dashTab.lists ») ----------
   // A tab without content is hidden; chosen, it falls back to the first one until it comes back (the choice is kept).
   // Left / Right, Home / End move between the tabs shown; the focus follows (roving tabindex).
@@ -982,12 +1013,12 @@
     shown(visible) {
       const comes = visible && !st.visible;
       st.visible = visible;
-      if (!visible) return;
+      if (!visible) { big.close(); return; }
       if (comes) { st.enter = true; if (st.data) render(); }
       load();
     },
     changed() { if (st.visible) reload(); else st.stale = true; },
-    health(list) { troubles = list || []; renderHealth(); },
+    needs: renderNeeds,
     async newProject() { await goScreen('today'); projectForm(true); },
     money, // read without the home page on screen (boot.js)
   };

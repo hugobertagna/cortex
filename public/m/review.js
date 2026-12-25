@@ -151,7 +151,7 @@ $('#rlist').addEventListener('click', async (e) => {
 function listen() {
   window.CortexLive.connect({ // public/live.js : se rebranche tout seul
     message: onLive, signIn,
-    open: (again) => { if (again) readAgain(); },
+    open: (again) => { if (again) readAgain(); else readCards().catch(() => {}); }, // une question posée avant a pu préparer une carte
     lost: (yes) => { $('#live').textContent = yes ? 'Cortex se rebranche…' : ''; },
   });
 }
@@ -160,15 +160,21 @@ function readAgain() {
   for (const type of ['spending', 'groups', 'bank', 'tasks', 'mail-actions']) onLive({ type }); // les attentes se confondent
   if (state.view === 'mails') mailsChanged();
   pend.batch?.load();
-  const chat = state.chatId; // les cartes de la conversation
-  getJson('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (state.chatId === chat) { state.actions = r.actions || []; renderActions(); } }).catch(() => {});
+  window.CortexAutoAdd.load();
+  readCards().catch(() => {});
 }
 function onLive(ev) {
-  if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
+  if (ev.type === 'actions' && ev.chatId === state.chatId) { cardsTold++; state.actions = ev.actions || []; renderActions(); drawDirect(ev); if (ev.sent) { sentLine(ev.sent); talk.tell(ev.sent); } }
+  if (ev.type === 'spending' || ev.type === 'bank') window.CortexAssistantMoney.changed();
+  if (ev.type === 'assistant-money') window.CortexAssistantMoney.event(ev);
   if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
+  if (ev.type === 'auto-add') window.CortexAutoAdd.load();
   if (ev.type === 'bank') bankChanged();
+  if (ev.type === 'bank' || ev.type === 'onedrive') needs.soon();
+  if (ev.type === 'accounts' && ev.accounts) needs.accounts(ev.accounts);
+  if (ev.type === 'siri') siriChanged();
   groupsChanged(ev);
-  if (ev.type === 'spending') moneyReload();
+  if (ev.type === 'spending' || ev.type === 'tricount') moneyReload();
   // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
   if (typeof window.pendChanged === 'function') window.pendChanged(ev);
   if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(onLive.t); onLive.t = setTimeout(loadDay, 300); }

@@ -382,6 +382,48 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text }) => Buf
     await page.click('[data-ma="archive"]');
     await page.goto('about:blank');
     await until(() => srv.vault.items.get(lettre)?.mail.archived, 'archivé en fermant');
+    // fermée pendant que la boîte se synchronise (un mail arrive) : le serveur l'archive dès qu'elle est libre
+    const heldSync = () => {
+      const real = srv.accounts.deps.mail;
+      let go;
+      const gate = new Promise((r) => { go = r; });
+      srv.accounts.deps.mail = { ...real, syncMail: async (o) => { await gate; return real.syncMail(o); } };
+      const end = srv.accounts.sync('g1');
+      return () => { srv.accounts.deps.mail = real; go(); return end; };
+    };
+    const leave = async (subject) => { // archivé, page fermée aussitôt, boîte occupée
+      await open();
+      await page.evaluate(() => { MAIL_WAIT.archive = 60000; return goScreen('mails'); });
+      await until(() => !srv.accounts.running.size, 'la boîte au calme');
+      const free = heldSync();
+      await read(idOf(subject));
+      await page.click('[data-ma="archive"]');
+      const answered = new Promise((r) => { srv.server.on('request', (q, a) => { if (q.url === '/api/mail/tidy') a.on('finish', r); }); });
+      await page.goto('about:blank');
+      await answered;
+      return free;
+    };
+    let free = await leave('Lettre 2');
+    await open();
+    await page.evaluate(() => goScreen('mails'));
+    await until(async () => { const l = await subjects(); return l.includes('Lettre 3') && !l.includes('Lettre 2'); }, 'parti de la liste, boîte encore occupée');
+    await free();
+    assert.ok(srv.vault.items.get(idOf('Lettre 2')).mail.archived, 'archivé, sans aucune page pour le redemander');
+    // et si la boîte refuse : dit à l'ouverture suivante, une fois
+    free = await leave('Lettre 3');
+    const outbox = srv.accounts.deps.outbox;
+    srv.accounts.deps.outbox = { ...outbox, tidyImap: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:993'); } };
+    await free();
+    srv.accounts.deps.outbox = outbox;
+    await open();
+    await page.evaluate(() => goScreen('mails'));
+    await until(async () => /Pas archivé : « Lettre 3 »/.test(await page.textContent('#mlSay')), 'redit');
+    assert.ok((await subjects()).includes('Lettre 3'), 'et le mail est là');
+    await shot('pas-archive');
+    await page.click('#mlSay [data-ml="tidy"]');
+    await until(() => srv.vault.items.get(idOf('Lettre 3')).mail.archived, 'Réessayer : archivé');
+    assert.doesNotMatch(await page.textContent('#mlSay'), /Lettre 3/);
+    assert.deepStrictEqual((await (await fetch(srv.url + '/api/mails')).json()).undone, []);
     // occupé : deux essais, puis la ligne revient
     await open();
     await page.evaluate(() => goScreen('mails'));
@@ -483,6 +525,8 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text }) => Buf
     await page.click('#actMails');
     await until(async () => /Aucune boîte branchée/.test(await page.textContent('#mlList')), 'vide');
     assert.ok(await shown('#mlList [data-ml="accounts"]'));
+    assert.strictEqual((await page.innerText('#voidView')).trim(), '', 'aucune boîte : une seule phrase, un seul bouton, à gauche');
+    assert.strictEqual(await page.locator('#voidView button:visible').count(), 0);
     await shot('vide');
     await page.unroute('**/api/mails*');
 

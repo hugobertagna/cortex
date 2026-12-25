@@ -62,11 +62,23 @@
     }
     return out;
   }
+  // le nom d'une de ses catégories dit dans la phrase passe avant toute déduction : « loisirs 12 », « un cadeau » pour
+  // « Cadeaux », « fête » pour « Cadeaux & fêtes »
+  const single = (s) => ` ${fold(s).replace(/[^a-z0-9+-]+/g, ' ').trim().split(' ').map((w) => (w.length > 3 ? w.replace(/[sx]$/, '') : w)).join(' ')} `;
+  function namedCategory(text, categories) {
+    const t = single(text);
+    const has = (x) => x.trim().length > 2 && t.includes(x);
+    const names = (categories || []).map((c) => c.name);
+    return names.find((n) => has(single(n)) && !/^ (?:autre|diver) $/.test(single(n)))
+      || names.find((n) => /[/&,+]| et /i.test(n) && n.split(/[/&,+]| et /i).some((x) => has(single(x)) && !/^ (?:autre|diver) $/.test(single(x)))) || null;
+  }
   function sayCategory(text, categories) {
     const t = ` ${fold(text).replace(/[^a-z0-9&+-]+/g, ' ')} `;
-    for (const c of categories || []) { const n = fold(c.name).replace(/[^a-z0-9&+-]+/g, ' ').trim(); if (n.length > 2 && t.includes(` ${n} `)) return c.name; } // « loisirs 12 »
+    const own = namedCategory(text, categories);
+    if (own) return own;
     for (const [name, re] of WORDS) if (re.test(t) && ownName(name, categories)) return ownName(name, categories);
-    return shopCategory(text, categories);
+    // « autre 12 » : seulement si rien d'autre ne parle (« un autre resto »)
+    return shopCategory(text, categories) || (categories || []).map((c) => c.name).find((n) => t.includes(` ${fold(n)} `)) || null;
   }
 
   // ---------- le jour ----------
@@ -173,7 +185,7 @@
     t = t.replace(/^(?:j['’]ai\s+)?(?:pay[ée]|d[ée]pens[ée]|achet[ée])(?!\p{L})\s*/iu, '');
     const lead = new RegExp(`^(?:[\\s,;:.!–-]+|${LINK}(?!\\p{L})\\s*)`, 'iu');
     const tail = new RegExp(`(?:[\\s,;:.!–-]+|\\s${LINK})$`, 'iu');
-    for (let was = null; was !== t;) { was = t; t = t.replace(lead, '').replace(tail, ''); }
+    for (let was = null; was !== t;) { was = t; t = t.replace(lead, '').replace(/^d['’]\s*(?=\p{L})/u, '').replace(tail, ''); } // « 15 € d'essence » ; « D'Angelo » reste
     return (t ? t[0].toUpperCase() + t.slice(1) : '').slice(0, MAX_DESC).trim();
   }
   /**

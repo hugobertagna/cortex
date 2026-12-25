@@ -150,6 +150,7 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     assert.ok(await page.$eval('#dashAdded .added-undo', (b) => b.hidden));
 
     // a failure: another look, the text kept, there until something changes
+    await page.waitForFunction(() => !document.querySelector('.fresh-add')); // les ajouts d'avant ne brillent plus
     deny = 'Cet agenda refuse les nouveaux événements.';
     await add(page, 'Dîner demain 20h');
     const note = (text) => page.waitForFunction((t) => document.querySelector('#dashAdd [role="alert"]')?.innerText.includes(t), text);

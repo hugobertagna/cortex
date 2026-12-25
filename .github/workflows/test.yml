@@ -2,7 +2,8 @@
 # and the start of the server on an empty notes folder (npm run check). Fake servers only, never a real
 # service. On Linux also ESLint (npm run lint) and the page in Chromium (test_page, the browser part of
 # test_safe_html and test_mobile_notes): Playwright is installed there for the run only, never in package.json.
-# The suites are shared between several machines at once (npm test -- --part=2/5): every suite still runs, on both systems.
+# The suites are shared between several machines at once (npm test -- --part=2/5), three at a time on each, two in Chromium at
+# most: every suite still runs, on both systems. When one share ends well after the others: node scripts/suite-times.js.
 # See CONTRIBUTING.md. Nothing is required to merge: it only says what broke, and where.
 name: Tests
 
@@ -37,6 +38,8 @@ jobs:
     timeout-minutes: 30
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the suites never start Electron
+      # no GPU here: without this, npm ci downloads the CUDA libraries from nuget.org (and failed when it timed out)
+      ONNXRUNTIME_NODE_INSTALL: skip
       PLAYWRIGHT_VERSION: '1.65.2'
       # Linux: a missing browser fails test_page and test_safe_html instead of skipping them
       CORTEX_TEST_BROWSER: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
@@ -66,11 +69,11 @@ jobs:
           key: ms-playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
       - name: Chromium
         if: runner.os == 'Linux' && steps.chromium.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium && bash scripts/ci-chromium-libs.sh
       - name: Chromium system libraries
         if: runner.os == 'Linux' && steps.chromium.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      - run: npm test -- --part=${{ matrix.part }}
+        run: bash scripts/ci-chromium-libs.sh
+      - run: npm test -- --part=${{ matrix.part }} --jobs=3 --pages=2
 
   # scripts/vm/banque.sh installed for real, on the same system as the VM (Ubuntu 24.04 ARM64): real systemd, fake
   # Tailscale, never Enable Banking nor a bank

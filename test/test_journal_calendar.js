@@ -4,7 +4,7 @@
 // contrôles comptés, fériés et vacances (GET /api/journal/month, permise à l'assistant), la création d'un autre jour
 // (POST /api/daily : date vérifiée, refusée à l'assistant). Puis la page dans Chromium : clic, demande avant de
 // créer, Ctrl+clic à côté, clavier, thèmes clair et sombre ; le téléphone (lecture seule). Faux agendas.
-/* global document, window, getComputedStyle, calState, renderJournal, state, sideState, CortexTheme -- dans page.evaluate, côté page */
+/* global document, window, openDaily, getComputedStyle, calState, renderJournal, state, sideState, CortexTheme -- dans page.evaluate, côté page */
 process.env.TZ = 'Europe/Paris'; // the days below are those of a PC in France, whatever the machine running the tests
 const fs = require('fs');
 const path = require('path');
@@ -247,6 +247,12 @@ const skip = (why) => {
     assert.strictEqual(fs.readFileSync(file('2026-12-14'), 'utf8'), '# Journal du 2026-12-14\n\n## Humeur\n\n');
     assert.ok(!fs.existsSync(file('2026-12-17')));
     await page.waitForFunction(() => /\bhas-note\b/.test(document.querySelector('#calGrid [data-day="2026-12-14"]').className), null, { timeout: 5000 });
+    // « Journal du jour » refused (a note still online, Cortex stopped): said, never a button that does nothing
+    await page.route('**/api/daily', (r) => r.fulfill({ status: 409, json: { error: 'Ton journal est encore en ligne.' } }));
+    await page.evaluate(() => { openDaily(); });
+    await page.waitForFunction(() => /encore en ligne/.test(document.querySelector('#toast:not(.hidden)')?.textContent || ''));
+    await page.unroute('**/api/daily');
+    assert.match(errors.splice(0).join(), /^console : Failed to load resource[^,]*409[^,]*$/, 'le refus voulu, rien d\'autre');
     // Ctrl+click: beside, when the note exists; a day without one opens nothing and asks nothing
     await page.click('#calGrid [data-day="2026-12-01"]', { modifiers: ['Control'] });
     await page.waitForFunction(() => sideState.id === 'Journal/2026-12-01');

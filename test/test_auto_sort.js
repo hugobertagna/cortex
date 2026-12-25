@@ -291,7 +291,7 @@ async function money() {
   // Tricount dit peut-être le même achat : le doute vaut aussi entre les deux
   const buy = { key: 't', amount: 20, date: ago(5), merchant: 'Fnoc', open: true };
   const marked = [];
-  const tri = (list) => ({ purchases: () => list, markSettled: (k, id) => { marked.push([k, id]); }, on: () => true });
+  const tri = (list) => ({ purchases: () => list, together: (run) => run(), markSettled: (k, id) => { marked.push([k, id]); }, on: () => true });
   w = await make([bill('Fnoc', 20, 5)], [spent('r', 'Fnoc', 20, 5)], tri([buy]));
   assert.strictEqual(await w.go(), 0);
   w = await make([], [spent('r', 'Fnoc', 20, 5)], tri([buy]));
@@ -330,7 +330,7 @@ async function page() {
   const H = { 'X-Cortex': '1', 'Content-Type': 'application/json' };
   const call = async (p, body, more = {}) => { const r = await fetch(srv.url + p, { method: body ? 'POST' : 'GET', headers: { ...H, ...more }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, ...(await r.json()) }; };
   const note = () => fs.readFileSync(path.join(root, 'Moi', 'Vie.md'), 'utf8');
-  const until = async (fn, what) => { for (const t = Date.now() + 8000; Date.now() < t;) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); } throw new Error('attendu : ' + what); };
+  const until = async (fn, what) => { for (const t = Date.now() + 30000; Date.now() < t;) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); } throw new Error('attendu : ' + what); };
   try {
     await call('/api/spending/account', { url: app.url, key: WRITE });
     srv.vault.items.set('Mail/f', { ...bill('Fnoc', 49.99, 5), id: 'Mail/f' });
@@ -356,7 +356,7 @@ async function page() {
       const ctx = await browser.newContext({ reducedMotion: 'reduce', ...o });
       await env.browserTrust(ctx, srv);
       const pg = await ctx.newPage();
-      pg.setDefaultTimeout(8000);
+      pg.setDefaultTimeout(30000); // a ceiling only: 8 s was passed on a loaded PC
       pg.on('pageerror', (e) => errors.push(e.message));
       return { ctx, pg };
     };
@@ -377,8 +377,8 @@ async function page() {
           // allumée : trie tout de suite, sans rien envoyer ; le compteur suit. Sa réponse (« en cours ») arrive après la fin du
           // tri, dite par l'autre chemin : elle ne la recouvre pas
           await pg.route('**/api/auto-sort', async (r) => { const got = await r.fetch(); if (r.request().method() === 'POST') await until(async () => { const s = await call('/api/auto-sort'); return !s.running && s.done.lines.length; }, 'trié'); await new Promise((ok) => { setTimeout(ok, 150); }); await r.fulfill({ response: got }); });
-          await sw.click();
-          await pg.waitForResponse((r) => r.url().endsWith('/api/auto-sort') && r.request().method() === 'POST');
+          // waited for from before the click: asked after it, the answer could already be there
+          await Promise.all([pg.waitForResponse((r) => r.url().endsWith('/api/auto-sort') && r.request().method() === 'POST'), sw.click()]);
           await pg.waitForTimeout(100);
           await pg.waitForFunction((b) => /1 doublon retiré, 1 dépense déjà là/.test(document.querySelector(`${b} summary`)?.textContent) && !document.querySelector(`${b} .as-busy`).textContent, box);
           await pg.unrouteAll({ behavior: 'wait' }); // une réponse encore retenue à la fermeture de la page ferait échouer l'essai

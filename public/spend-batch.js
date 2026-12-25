@@ -61,16 +61,16 @@
             : values.shared && (share == null || share > c) ? 'ta part à taper' : null;
     const mail = card.bank?.mail.maybe.length ? 'un mail à confirmer, sur sa carte' : null;
     // sa carte pose une question : un partage proposé, ou le même montant rendu par le marchand
-    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? 'un partage proposé, sur sa carte' : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : null;
-    const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : card.guessed && edit.category == null ? 'catégorie à vérifier' : ask || mail;
-    return { key: item.key, item, card, values, cents: c, missing, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !ask && !mail };
+    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? (card.hint?.out ? 'un remboursement noté dans Tricount, sur sa carte' : 'un partage proposé, sur sa carte') : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : card.decide === 'inside' ? 'peut-être un virement entre tes comptes, sur sa carte' : card.noted ? 'même prix qu\'une déjà notée' : null;
+    const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : ask || (card.guessed && edit.category == null ? 'catégorie à vérifier' : mail);
+    return { key: item.key, item, card, values, cents: c, missing, ask, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !ask && !mail };
   }
   function rows(items, edits = new Map()) {
     const list = items.map((i) => row(i, edits.get(i.key)));
     const same = twins(list.map((r) => ({ key: r.key, name: r.item.name, amount: (r.cents || 0) / 100, date: r.values.date })));
     for (const r of list) {
       r.twins = same.get(r.key) || [];
-      if (r.twins.length) { r.sure = false; if (!r.missing && r.look !== 'montant à vérifier') r.look = 'même prix qu\'une autre'; }
+      if (r.twins.length) { r.sure = false; if (!r.missing && !r.ask && r.look !== 'montant à vérifier') r.look = 'même prix qu\'une autre'; }
     }
     return list;
   }
@@ -104,6 +104,7 @@
   const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   const dayFr = (d) => { const [, m, j] = String(d).split('-').map(Number); return m ? `${j === 1 ? '1er' : j} ${MONTHS[m - 1]}` : ''; };
   const say = (html, cls = '') => `<div class="c-say${cls}">${icon(cls === ' ok' ? 'check' : 'warn')}<div class="c-grow">${html}</div></div>`;
+  const AGAIN_MS = 4000;
   const newId = () => 'lot-' + [...root.crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
   // host : { get, post, say(erreur) → français, reload(), older() : montrer les plus anciennes, onState(état) }
@@ -134,13 +135,24 @@
     let went = 0; // l'heure du clic « Envoyer » : « Arrêter » prend sa place, un double appui ne l'arrête pas
     let want = null; // la ligne à rouvrir quand sa dépense sera lue
     let undo = null; // les dépenses qu'on vient d'ignorer
+    let until = 0; // l'heure du départ, à l'horloge d'ici : rien n'est parti avant
+    let clock = 0;
+    let again = 0; // une liste pas lue : le prochain essai
+    let pause = AGAIN_MS;
     const looks = (c) => [c.amount, c.date, Boolean(c.unsure), c.myShare ?? ''].join('|');
     const checked = () => list.filter((r) => on.get(r.key));
+    // Mes Dépenses ou la banque n'a pas répondu : ses dépenses manquent ici, elles ne sont pas parties. Relu tout seul tant qu'on regarde
+    const lost = () => [src.mails, src.bank, src.tri].find((d) => d?.error)?.error || null;
+    function retry() {
+      if (!lost()) { clearTimeout(again); again = 0; pause = AGAIN_MS; return; }
+      if (again) return;
+      again = setTimeout(() => { again = 0; if (box.getClientRects().length && !batch.running && !busy) { pause = Math.min(pause * 2, 30e3); host.reload(); } retry(); }, pause);
+    }
 
     // ---------- les lignes ----------
     function meet() {
       // une source est « lue » une fois, puis une fois avec ses plus anciennes : là seulement les sûres sont cochées
-      const read = (w) => { const d = src[SOURCES[w][1]]; return d && w + (d.older ? '' : ' entière'); };
+      const read = (w) => { const d = src[SOURCES[w][1]]; return d && !d.error && w + (d.older ? '' : ' entière'); };
       for (const r of list) {
         const late = from[read(r.key[0])];
         if (!on.has(r.key)) { on.set(r.key, !late && r.sure); if (late && r.sure) notes.set(r.key, 'nouvelle, à voir'); }
@@ -191,7 +203,7 @@
         ck.setAttribute('aria-label', `${name}, ${r.cents ? amount : 'montant à taper'}`);
         put(li.querySelector('b'), name);
         put(li.querySelector('.sp-amt'), amount);
-        put(li.querySelector('.sb-what'), [dayFr(r.values.date), r.values.category || null, r.card.from === 'tricount' ? 'Tricount' : r.card.bank?.mail.sure ? 'mail relié' : null, asks(r.card), r.values.shared && !r.missing ? `ta part ${euro(cents(r.values.myShare) / 100)}` : null].filter(Boolean).join(', '));
+        put(li.querySelector('.sb-what'), [dayFr(r.values.date), r.values.category || null, r.card.from === 'tricount' ? `Tricount « ${r.card.title} »` : r.card.bank?.mail.sure ? 'mail relié' : null, asks(r.card), r.values.shared && !r.missing ? `ta part ${euro(cents(r.values.myShare) / 100)}` : null].filter(Boolean).join(', '));
         const state = b && (batch.running || b.status === 'sent') ? { sending: 'envoi…', sent: b.why ? `envoyée, ${b.why}` : 'envoyée', unsure: b.why, left: b.why }[b.status] : null;
         put(li.querySelector('.sb-why'), state || r.missing || notes.get(r.key) || r.look || '');
         li.classList.toggle('sent', b?.status === 'sent');
@@ -221,7 +233,9 @@
       const older = (src.mails?.older || 0) + (src.tri?.older || 0) + (src.bank?.older || 0);
       const t = [report(),
         undo ? `<div class="sb-undo"><span class="c-grow">${plural(undo.n, 'ignorée')}</span><button type="button" class="c-b text" data-sb-undo>Annuler</button></div>` : '',
-        !list.length && !batch.items.length ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
+        lost() && !batch.running ? say(`<b>La liste n'a pas pu être relue.</b> ${esc(lost())}${/[.!?]$/.test(lost()) ? '' : '.'} Cortex réessaie tout seul : ce qui attend revient ici.<br><button type="button" class="c-b" data-sb-again>Réessayer</button>`, ' bad') : '',
+        !list.length && !batch.items.length && !lost() ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
+        list.length && !batch.running && !batch.items.length ? '<p class="sb-aside"><b>Ces achats ne sont pas encore dans Mes Dépenses.</b> Ton clic les y ajoute, une seule fois. Décoche ceux dont tu ne veux pas.</p>' : '',
         aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : à comparer, ou à vérifier.` : 'Une autre garde sa carte : à comparer, ou à vérifier.'}</p>` : '',
         older && !batch.running ? `<button type="button" class="c-b text" data-sb-older>Plus anciennes (${older})</button>` : ''].join('');
       if (top.dataset.was !== t) { top.dataset.was = t; top.innerHTML = t; }
@@ -242,10 +256,13 @@
       const go = ready(c);
       const sent = batch.items.filter((i) => i.status === 'sent').length;
       const run = batch.running;
-      const note = run ? (batch.stopping ? 'Celle en cours finit, puis l\'envoi s\'arrête.' : 'Tu peux fermer : l\'envoi continue, le bilan sera ici.')
-        : [c.length > go.length ? `${plural(c.length - go.length, 'cochée')} ne ${c.length - go.length > 1 ? 'partent' : 'part'} pas : il ${c.length - go.length > 1 ? 'leur' : 'lui'} manque quelque chose.` : '', 'Une fois partie, une dépense se retire dans Mes Dépenses, pas ici.'].filter(Boolean).join(' ');
+      const wait = run ? Math.max(0, Math.ceil((until - Date.now()) / 1000)) : 0;
+      clearTimeout(clock);
+      if (wait) clock = setTimeout(foot, 250);
+      const note = wait ? (batch.stopping ? 'Un instant…' : 'Rien n\'est encore parti.') : run ? (batch.stopping ? 'Celle en cours finit, puis l\'envoi s\'arrête.' : 'Tu peux fermer : l\'envoi continue, le bilan sera ici.')
+        : [c.length > go.length ? `${plural(c.length - go.length, 'cochée')} ne ${c.length - go.length > 1 ? 'partent' : 'part'} pas : il ${c.length - go.length > 1 ? 'leur' : 'lui'} manque quelque chose.` : '', 'Une fois partie, une dépense se retire dans l\'onglet « Dépenses ».'].filter(Boolean).join(' ');
       put($('.sb-note'), note);
-      put($('.sb-prog'), run ? `${sent} sur ${batch.items.length} envoyées` : '');
+      put($('.sb-prog'), wait ? `Départ dans ${wait} s` : run ? `${sent} sur ${batch.items.length} envoyées` : '');
       $('.sb-prog').hidden = !run;
       send.hidden = run;
       put(send, busy ? 'Envoi…' : go.length ? buttonText(go) : 'Rien de coché');
@@ -254,6 +271,7 @@
       drop.disabled = busy;
       put(drop, c.length > 1 ? `Ignorer les ${c.length} cochées` : 'Ignorer la cochée');
       $('[data-sb-stop]').hidden = !run;
+      put($('[data-sb-stop]'), wait ? 'Annuler' : 'Arrêter');
       $('[data-sb-stop]').disabled = Boolean(batch.stopping);
       const allBtn = $('[data-sb-all]');
       if (allBtn) { const r = list.filter((x) => home.get(x.key) === 'ready'); allBtn.disabled = run || busy; put(allBtn, r.every((x) => on.get(x.key)) ? 'Tout décocher' : 'Tout cocher'); }
@@ -368,6 +386,7 @@
       if (b.hasAttribute('data-sb-send')) go();
       else if (b.hasAttribute('data-sb-ignore')) ignore();
       else if (b.hasAttribute('data-sb-undo')) bringBack();
+      else if (b.hasAttribute('data-sb-again')) host.reload();
       else if (b.hasAttribute('data-sb-older')) { b.disabled = true; host.older(); }
       else if (b.hasAttribute('data-sb-stop')) { if (Date.now() - went > 800) host.post('/api/spending/batch/stop', {}).then(take, (x) => live(host.say(x))); }
       else if (b.hasAttribute('data-sb-seen')) host.post('/api/spending/batch/seen', {}).then(take, (x) => live(host.say(x)));
@@ -393,6 +412,7 @@
       if (!st || !Array.isArray(st.items) || st.rev < batch.rev) return;
       const was = batch;
       batch = st;
+      until = st.running && st.waits ? Date.now() + st.waits : 0;
       if (st.running && !was.running) toggle(null, false);
       if (!st.running && st.items.length && (was.running || was.id !== st.id)) {
         for (const i of st.items) {
@@ -415,11 +435,13 @@
       // le texte du bouton qui ouvre la liste, ou rien
       entry() {
         const n = offered(all).length;
+        if (batch.running && until > Date.now()) return 'Envoi dans quelques secondes';
         if (batch.running) return `Envoi en cours, ${batch.items.filter((i) => i.status === 'sent').length} sur ${batch.items.length}`;
-        return batch.items.length ? `Bilan : ${summary(batch)}` : n > 1 ? `Envoyer plusieurs (${n})` : '';
+        return batch.items.length ? `Bilan : ${summary(batch)}` : n > 1 ? 'Envoyer plusieurs' : '';
       },
-      set(next) { src = next; all = root.CortexSpending.items(src); draw(); },
+      set(next) { src = next; all = root.CortexSpending.items(src); draw(); retry(); },
       running: () => batch.running,
+      busy: () => batch.running || batch.items.length > 0, // un envoi en cours, ou son bilan pas encore vu
       // les coches et les corrections, gardées par le téléphone quand la session finit
       save: () => ({ on: [...on], edits: [...edits], id, open }),
       restore(v) { on = new Map(v.on); edits = new Map(v.edits); id = v.id || null; for (const w of Object.keys(SOURCES)) from[w] = from[w + ' entière'] = true; want = v.open; draw(); },

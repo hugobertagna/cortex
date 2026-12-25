@@ -1,4 +1,4 @@
-// Le cadre du téléphone (public/m.html, public/m/core.js, public/m/add.js) dans Chromium : cinq onglets, ouverture sur
+// Le cadre du téléphone (public/m.html, public/m/core.js, public/m/add.js) dans Chromium : les onglets (« Argent » caché, rien n'étant relié), ouverture sur
 // Aujourd'hui, Retour ferme la couche du dessus, ＋ et sa case (tâche, rendez-vous, note, lien, dépense et son reçu, photo,
 // dictée), la page ⋯, les conversations dans l'Assistant, registerScreen / goScreen, les cibles de 44 px, le clavier.
 // Sauté sans Playwright. CORTEX_SHOTS = dossier des captures (390 × 844, clair et sombre).
@@ -29,6 +29,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   put('Cours/Suites.md', '# Suites\n\nUne suite, voir [[Dérivées]].\n');
   put('Cours/Dérivées.md', '# Dérivées\n\nTexte.\n');
   put('Tâches.md', `# Tâches\n\n- [ ] Résilier l'assurance 📅 ${ymd(new Date(now - 5 * 864e5))}\n- [ ] Appeler mamie 📅 ${today}\n`);
+  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: true }); // un compte Claude : sans lui, l'assistant le dit d'abord (test_welcome)
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   const base = `http://localhost:${srv.port}`;
   const errors = [];
@@ -55,10 +56,11 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   const closed = (m, sel) => m.waitForSelector(sel, { state: 'hidden' });
 
   const scenes = {
-    async 'cinq onglets, ouverture sur Aujourd\'hui, Retour'() {
+    async 'les onglets, ouverture sur Aujourd\'hui, Retour'() {
       const m = await open();
       await is(m, 'day');
-      assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.getAttribute('aria-label') || b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Argent', 'Notes', 'Assistant']);
+      await closed(m, '#moneyTab');
+      assert.deepStrictEqual(await m.$$eval('#tabs button:not([hidden])', (l) => l.map((b) => b.getAttribute('aria-label') || b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Notes', 'Assistant']);
       assert.strictEqual(await lit(m), 'Aujourd\'hui');
       await m.waitForFunction(() => /en retard/.test(document.querySelector('#sub').textContent));
       assert.ok(await m.$('#f[hidden]'), 'Aujourd\'hui n\'a pas de case : c\'est ＋');

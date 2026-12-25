@@ -1,6 +1,6 @@
 // L'onglet « Dépenses » de l'écran Argent : toutes les dépenses de Mes Dépenses, un mois à la fois, lues et changées ici
 // (/api/money/*, lib/money.js). Le même dessin sur le PC (public/app/money.js) et le téléphone (public/m/money.js) ; styles
-// dans public/css/money.css. `monthHtml` sert aussi à la colonne du mois de « Mon compte ».
+// dans public/css/money.css.
 // - Rien ne part sans un clic : Entrée dans un champ n'enregistre pas.
 // - Ce qui est tapé est gardé par dépense (`drafts`) tant qu'il n'est pas enregistré : un autre mois, une recherche, une
 //   relecture (événement `spending`) ou une erreur ne l'effacent pas.
@@ -29,14 +29,14 @@
   const hour = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
   /**
-   * Un mois : ce qui est dépensé, ce qui est prévu, les budgets. data : GET /api/money/month.
-   * Commence au montant dépensé. opts : nav → au-dessus, le nom du mois et ses flèches ; open → avec eux, le nom est un
-   * bouton (data-money-open="AAAA-MM") ; pick → une catégorie est un bouton
+   * Un mois : ce qui est dépensé, puis les budgets, comparés aux seules catégories qui en ont un. Ce qu'il reste n'est pas dit
+   * ici : c'est `planHtml` (public/money-plan.js), une seule fois. data : GET /api/money/month.
+   * Commence au montant dépensé. opts : nav → au-dessus, le nom du mois et ses flèches ; pick → une catégorie est un bouton
    * (data-money-cat) ; cat → celle qui est choisie ; fold → les budgets repliés (téléphone), unfolded → ouverts ;
    * history → six mois, chacun un bouton (data-money-month).
    * Les flèches portent data-money-go="-1" ou "1" : à écouter par l'écran.
    */
-  function monthHtml(data, { nav = false, open = false, pick = false, cat = '', fold = false, unfolded = false, history = false } = {}) {
+  function monthHtml(data, { nav = false, pick = false, cat = '', fold = false, unfolded = false, history = false } = {}) {
     const name = monthName(data.month);
     const go = (n, ico, say) => `<button type="button" class="c-ib" data-money-go="${n}" data-k="go${n}" title="${say}" aria-label="${say}">${icon(ico)}</button>`;
     const line = (c) => {
@@ -59,10 +59,14 @@
       return `<button type="button" data-money-month="${esc(x.month)}" data-k="mo:${esc(x.month)}" data-tip="${esc(euro(x.spent))}" aria-label="${esc(say)}"${x.month === data.month ? ' aria-current="true"' : ''}><span class="mo-hist-bar"><i style="height:${x.spent > 0 ? Math.max(3, Math.round((x.spent / top) * 100)) : 0}%"></i></span><span>${esc(noon(x.month).toLocaleDateString('fr-FR', { month: 'short' }))}</span></button>`;
     }).join('')}</div>` : '';
     const inside = chart + list;
+    const limit = data.budget;
+    const names = limit && (limit.names.length > 3 ? `${limit.names.length} catégories` : new Intl.ListFormat('fr').format(limit.names));
+    const budget = limit ? `<p class="mo-budget">${esc(euro(limit.spent))} sur ${esc(round(limit.planned))} de budget, pour ${esc(names)}${Math.round((data.spent - limit.spent) * 100) > 0 ? ' seulement' : ''}</p>` : '';
     return `<div class="mo-month">
-      ${nav || open ? `<div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${open ? `<button type="button" data-money-open="${esc(data.month)}" data-k="open" title="Voir les dépenses de ce mois">${esc(name)}</button>` : esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>` : ''}
-      <p class="mo-total"><span class="c-amount">${esc(euro(data.spent))}</span><span>${data.planned ? `dépensés sur ${esc(round(data.planned))} prévus` : 'dépensés'}</span></p>
+      ${nav ? `<div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>` : ''}
+      <p class="mo-total"><span class="c-amount">${esc(euro(data.spent))}</span><span>dépensés</span></p>
       ${versus}
+      ${budget}
       ${data.income ? `<p class="mo-in">${esc(euro(data.income))} de revenus</p>` : ''}
       ${inside && fold ? `<details class="mo-fold" data-fold="cats"${unfolded ? ' open' : ''}><summary data-k="fold">${chart ? 'Catégories et mois d\'avant' : 'Par catégorie'}</summary>${inside}</details>` : inside}
     </div>`;
@@ -92,7 +96,7 @@
    * L'onglet entier dans `el`. host : { phone, get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms), shrink(fichier) (une photo réduite),
    * add() (« Ajouter une dépense »), connect() (les réglages de Mes Dépenses), page (téléphone) : { el, open(titre), close() },
    * la page où s'ouvre une dépense }
-   * → { show({ month }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
+   * → { show({ month, q, cat }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
    */
   function mount(el, host) {
     const st = { month: thisMonth(), q: '', cat: '', event: '', only: '', sort: 'date', more: false, panel: '', plan: null, again: null, data: null, key: '', error: '', loading: false, seq: 0, code: null, sel: null, focus: null, undo: null, open: {}, timer: null };
@@ -196,8 +200,13 @@
         if (dirty(d)) d.gone = true; else { drafts.delete(st.sel); select1(null); }
       }
     }
-    function show({ month } = {}) {
+    // q, cat : une recherche déjà faite (le lien sous une réponse de l'assistant)
+    function show({ month, q, cat } = {}) {
       if (month) { st.month = month; clearSearch(); }
+      if (q || cat) {
+        Object.assign(st, { q: q || '', cat: cat || '', event: '', only: '', sort: 'date' });
+        search.value = st.q;
+      }
       load();
       // les factures qui reviennent, trouvées dans les mails (lib/expenses.js) : une aide, jamais une erreur
       host.get('/api/expenses').then((r) => { st.again = r?.list?.length ? r : null; render(); }, () => {});
@@ -212,7 +221,7 @@
       if (app) { app.hidden = !d?.account?.url; if (d?.account?.url) app.href = d.account.url; else app.removeAttribute('href'); } // sur le PC : en haut de l'écran
       at('[data-mo="add"]').disabled = readonly() || !on;
       const summary = d?.summary?.month === st.month ? d.summary : null;
-      draw(side, summary ? monthHtml(summary, { nav: true, pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (st.plan?.month === st.month ? root.CortexMoneyPlan.planHtml(st.plan, readonly()) : '') + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
+      draw(side, summary ? monthHtml(summary, { nav: true, pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (st.plan?.month === st.month ? root.CortexMoneyPlan.planHtml(st.plan, readonly(), summary.budget) : '') + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
         : monthHtml({ month: st.month, spent: 0, categories: [] }, { nav: true }).replace(/<p class="mo-total">.*?<\/p>/s, `<p class="mo-total">${st.loading ? '<i class="c-sk"></i><span class="c-sr">Lecture en cours</span>' : ''}</p>`));
       if (d?.categories) draw(select, '<option value="">Toutes les catégories</option>' + d.categories.map((c) => `<option value="${esc(c.name)}">${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join(''));
       select.value = st.cat;
@@ -289,7 +298,7 @@
         return;
       }
       const d = st.sel ? draftOf(st.sel) : null;
-      const key = d ? JSON.stringify([st.sel, d.base.rev, d.conflict?.rev, d.error, d.gone, d.busy, d.ask, Boolean(d.photo), d.photoError, d.sending, d.askPhoto, d.base.hasPhoto, readonly(), st.data?.categories, st.data?.events]) : 'none' + Boolean(st.data?.rows?.length);
+      const key = d ? JSON.stringify([st.sel, d.base.rev, d.conflict?.rev, d.error, d.gone, d.busy, d.ask, Boolean(d.photo), d.photoError, d.sending, d.askPhoto, d.base.hasPhoto, readonly(), st.data?.categories, st.data?.events, st.data?.tricount]) : 'none' + Boolean(st.data?.rows?.length);
       if (!force && key === cardKey) return;
       cardKey = key;
       const on = card.contains(document.activeElement) ? document.activeElement : null;
@@ -326,6 +335,7 @@
           ${field('note', `<textarea class="c-in" name="note" data-k="f-note" rows="3" maxlength="${Number(e.noteRoom) || 280}">${esc(v.note)}</textarea>`, 'mo-wide')}
         </fieldset>
         ${photoHtml(d)}
+        ${st.data?.tricount && e.kind === 'spend' ? root.CortexTricountAdd.spot(st.data.tricount, 'spend:' + e.id, !e.noDebit && !d.gone && !dirty(d)) : ''}
         ${readonly() ? '' : d.ask ? `<div class="mo-acts mo-ask"><p><b>Supprimer « ${esc(e.desc || e.category)} » ?</b> Elle quitte Mes Dépenses${e.bankDate ? '. L\'opération de ta banque ne la proposera pas de nouveau' : ''}.</p><button type="button" class="c-b danger" data-mo="remove" data-k="remove"${d.busy ? ' disabled' : ''}>Supprimer</button><button type="button" class="c-b" data-mo="keep" data-k="keep">Garder</button></div>`
         : `<div class="mo-acts"><button type="button" class="c-b main" data-mo="save" data-k="save"${lock || d.conflict || !dirty(d) ? ' disabled' : ''}>${d.busy ? '<span class="c-spin"></span>Enregistrement…' : 'Enregistrer'}</button><button type="button" class="c-b text" data-mo="reset" data-k="reset"${dirty(d) && !d.busy && !d.conflict ? '' : ' hidden'}>Annuler</button><span class="c-grow"></span><button type="button" class="c-b danger" data-mo="ask" data-k="ask"${d.busy || d.gone ? ' disabled' : ''}>Supprimer</button></div>`}
       </form>`;

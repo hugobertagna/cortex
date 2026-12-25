@@ -2,7 +2,7 @@
 // IMAP hoodiecrow, faux SMTP qui compte ce qui est vraiment parti) et un Outlook en lecture seule, jamais un vrai service
 // ni le vrai Claude. Une réponse ne part qu'au toucher, jamais deux fois ; archiver s'annule pendant 5 s.
 // Sauté sans Playwright. CORTEX_MAILS_SCENE filtre les scènes ; CORTEX_SHOTS = dossier des captures (390 × 844).
-/* global window, document, innerWidth, innerHeight, getComputedStyle, openNoteView -- dans page.evaluate, côté page */
+/* global window, document, innerWidth, innerHeight, getComputedStyle, openNoteView, pagesText, needs -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -15,9 +15,22 @@ delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
 const plain = (s) => 'plain:' + Buffer.from(s).toString('base64');
 const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error('délai dépassé : ' + what); };
 const b64 = (s) => `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`;
-const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) => Buffer.from([
+// un PDF d'une page, avec cette ligne
+function pdfWith(text) {
+  const stream = `BT /F1 18 Tf 72 700 Td (${text}) Tj ET`;
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let out = '%PDF-1.4\n';
+  const offs = objs.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+const piece = ([name, type, content]) => ['--XX', `Content-Type: ${type}; name="${b64(name)}"`, `Content-Disposition: attachment; filename="${b64(name)}"`, 'Content-Transfer-Encoding: base64', '', Buffer.from(content).toString('base64').replace(/.{76}/g, '$&\r\n')];
+const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file, files = [] }) => Buffer.from([
   `From: ${from}`, `To: ${to}`, cc ? `Cc: ${cc}` : null, `Subject: ${b64(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${id}`, 'MIME-Version: 1.0',
-  ...(file ? ['Content-Type: multipart/mixed; boundary=XX', '', '--XX', 'Content-Type: text/plain; charset=utf-8', '', text, '--XX', `Content-Type: application/pdf; name="${file}"`, `Content-Disposition: attachment; filename="${file}"`, 'Content-Transfer-Encoding: base64', '', 'JVBERi0xLjQ=', '--XX--', '']
+  ...(files.length ? ['Content-Type: multipart/mixed; boundary=XX', '', '--XX', 'Content-Type: text/plain; charset=utf-8', '', text, ...files.flatMap(piece), '--XX--', ''] : file ? ['Content-Type: multipart/mixed; boundary=XX', '', '--XX', 'Content-Type: text/plain; charset=utf-8', '', text, '--XX', `Content-Type: application/pdf; name="${file}"`, `Content-Disposition: attachment; filename="${file}"`, 'Content-Transfer-Encoding: base64', '', 'JVBERi0xLjQ=', '--XX--', '']
     : ['Content-Type: text/plain; charset=utf-8', '', text, '']),
 ].filter((l) => l !== null).join('\r\n'));
 
@@ -39,6 +52,9 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
       { raw: eml({ from: 'SNCF Connect <info@sncf.exemple>', subject: 'Votre billet Lyon Annecy', date: early ? at(0, 7, 40) : at(0, 0, 0), id: '<b1@sncf.exemple>', text: 'Votre voyage du 27 décembre est confirmé', file: 'billet.pdf' }), 'X-GM-LABELS': ['\\Inbox'] },
       { raw: eml({ from: '"<img src=x onerror=PWNED=1>" <piege@pirate.exemple>', subject: '<b onclick=PWNED=1>Urgent</b>', date: at(1, 18, 22), id: '<c1@pirate.exemple>', text: '<script>PWNED=1</script> clique' }), 'X-GM-LABELS': ['\\Inbox'] },
       { raw: eml({ from: 'Jules <jules@amis.exemple>', subject: 'Samedi', date: at(1, 9, 31), id: '<d1@amis.exemple>', text: 'On se retrouve à 15 h devant le gymnase' }), 'X-GM-LABELS': ['\\Inbox'] },
+      { raw: eml({ from: 'Club <club@club.exemple>', subject: 'Convocation au tournoi', date: at(3, 10, 0), id: '<e1@club.exemple>', text: 'Tout est dans les fichiers joints', files: [
+        ['Convocation été.pdf', 'application/pdf', pdfWith('Rendez-vous le 12 janvier a 14h30 au gymnase')], ['<img src=x onerror=PWNED=1>.txt', 'text/plain', '<script>PWNED=1</script> salle B\nsecond étage'],
+        ['photo.jpg', 'image/jpeg', 'pas lue'], ['abime.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'pas un vrai Word']] }), 'X-GM-LABELS': ['\\Inbox'] },
       ...Array.from({ length: 58 }, (_, i) => ({ raw: eml({ from: `Club <club${i}@club.exemple>`, subject: `Match ${i}`, date: at(5 + i, 9, 0), id: `<m${i}@club.exemple>`, text: `Rendez-vous ${i}` }), 'X-GM-LABELS': ['\\Inbox'] })),
     ] } } } };
   const imap = env.hoodiecrow()({ plugins: ['SPECIAL-USE', 'X-GM-EXT-1', 'UIDPLUS'], users: { 'moi@gmail.com': { password: 'testpass' } }, storage: { INBOX: { messages: [] }, '': { separator: '/', folders: box } } });
@@ -96,7 +112,8 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
   const scenes = {
     async 'la liste : groupes, marge, trombone, la suite en défilant'() {
       const m = await open();
-      assert.deepStrictEqual((await m.$$eval('#mlist .c-sec', (l) => l.map((x) => x.textContent))).slice(0, 3), ['Aujourd\'hui', 'Hier', 'Plus tôt']);
+      const older = at(2, 9, 0).getFullYear(); // the first days of January, the older mails are last year's
+      assert.deepStrictEqual((await m.$$eval('#mlist .c-sec', (l) => l.map((x) => x.textContent))).slice(0, 3), ['Aujourd\'hui', 'Hier', older === now.getFullYear() ? 'Plus tôt' : `En ${older}`]);
       assert.strictEqual(await rows(m), 50);
       assert.match(await row(m, CLAIRE).textContent(), /Claire Durand.*Attestation à rendre avant vendredi.*Bonjour Camille/);
       assert.strictEqual(await row(m, 'Votre billet').locator('.i path:not([d="undefined"])').count(), 1, 'le trombone');
@@ -109,13 +126,13 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
       await m.waitForFunction(() => document.querySelectorAll('#mlist .ml').length > 60);
       const ids = await m.$$eval('#mlist .ml', (l) => l.map((x) => x.dataset.mid));
       assert.strictEqual(new Set(ids).size, ids.length, 'chacun une fois');
-      assert.strictEqual(ids.length, 63);
+      assert.strictEqual(ids.length, 64);
       // un seul arrêt de tabulation, les flèches
       assert.strictEqual(await m.$$eval('#mlist .ml[tabindex="0"]', (l) => l.length), 1);
       await m.$eval('#mlist .ml[tabindex="0"]', (b) => b.focus());
       await m.keyboard.press('ArrowDown');
       assert.strictEqual(await focus(m), ids[1]);
-      await m.keyboard.press('End'); assert.strictEqual(await focus(m), ids[62]);
+      await m.keyboard.press('End'); assert.strictEqual(await focus(m), ids[63]);
       await m.keyboard.press('Home'); assert.strictEqual(await focus(m), ids[0]);
     },
     async 'la boîte choisie, la recherche'() {
@@ -141,14 +158,17 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
       let give = { items: [], boxes: [], next: null };
       await m.route('**/api/mails?*', async (r) => (give ? r.fulfill({ json: give }) : r.fulfill({ status: 500, json: { error: 'Panne.' } })));
       await m.click('#mailsTab');
-      await says(m, '#mails', /Aucune boîte branchée.*Branche Gmail, Outlook ou iCloud depuis ton PC, dans Réglages\. Tes mails arriveront ici\./);
+      await says(m, '#mails', /Aucune boîte branchée.*Branche Gmail ou Outlook : tes mails arrivent ici\..*Brancher une boîte/);
       await snap(m, 'etat-vide');
       give = null;
       await m.click('#today'); await m.click('#mailsTab');
       await says(m, '#mails', /Panne\..*Réessayer/);
       give = { items: [], boxes: [{ id: 'o', label: 'Outlook', type: 'outlook', reply: true, tidy: true, syncing: false, error: 'La connexion a expiré : reconnecte ce compte.' }], next: null };
+      const items = require(repo + '/lib/health').evaluate({ accounts: [{ id: 'o', type: 'outlook', label: 'Outlook', relogin: true, lastSync: 1 }] });
+      await m.route('**/api/health', (r) => r.fulfill({ json: { items, needs: require(repo + '/lib/needs').needsOf(items) } }));
       await m.click('#mails [data-mretry]');
-      await says(m, '#mails', /Outlook demande de te reconnecter\. ?Fais-le sur ton PC, dans Réglages/);
+      await m.evaluate(() => needs.load());
+      await says(m, '#mails', /« Outlook » attend que tu te reconnectes\.\s*Reconnecter/);
       await snap(m, 'etat-erreur');
     },
     async 'lire : plein écran, Retour, depuis Notes aussi'() {
@@ -176,6 +196,72 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
       assert.ok(await m.isVisible('#mReply'), 'le même mail, avec ses boutons');
       await m.goBack(); await gone(m, '#mailBox');
       assert.ok(await m.isVisible('#nfound .nitem'));
+    },
+    async 'une pièce jointe : lue au toucher, son texte seul, Retour'() {
+      const m = await open();
+      const asks = () => m.asked.filter((x) => x.p === '/api/mail/attachment/read').map((x) => x.n);
+      const file = (text) => m.locator('#mailIn .mv-files button', { hasText: text });
+      const shown = () => m.waitForSelector('#attText:not([hidden])');
+      const saves = () => m.asked.filter((x) => x.p === '/api/mail/attachment/save').length;
+      await read(m, 'Convocation au tournoi');
+      assert.deepStrictEqual(asks(), [], 'rien n\'est demandé avant le toucher');
+      assert.match(await m.innerText('#mailIn .mv-files'), /Convocation été\.pdf\s+PDF · 1 Ko/);
+      assert.strictEqual(await m.locator('#mailIn .mv-files button').count(), 3, 'une photo n\'a pas de texte : pas de bouton');
+      assert.ok((await m.$$eval('#mailIn .mv-files button', (l) => l.map((x) => x.getBoundingClientRect().height))).every((h) => h >= 44));
+      // le double toucher : une seule demande
+      let give;
+      const held = new Promise((r) => { give = r; });
+      await m.route('**/api/mail/attachment/read', async (r) => { await held; await r.continue(); });
+      await file('Convocation').evaluate((b) => { b.click(); b.click(); });
+      await m.waitForSelector('#attBox [aria-busy]');
+      assert.strictEqual(await m.textContent('#attTitle'), 'Convocation été.pdf');
+      give();
+      await says(m, '#attText', /Rendez-vous le 12 janvier a 14h30 au gymnase/);
+      assert.deepStrictEqual(asks(), [0]);
+      assert.strictEqual(await m.innerText('#attText'), 'Rendez-vous le 12 janvier a 14h30 au gymnase');
+      assert.strictEqual(await m.evaluate(() => pagesText({ name: 'a.pdf', text: '--- page 1 ---\nUn\n\n--- page 2 ---\nDeux' })), 'Page 1\nUn\n\nPage 2\nDeux');
+      assert.strictEqual(await m.evaluate(() => pagesText({ name: 'a.pdf', text: '--- page 1 ---\n\n\n--- page 2 ---\n' })), '', 'scanné : la note du serveur suffit');
+      await m.goBack(); await gone(m, '#attBox');
+      assert.ok(await m.isVisible('#mailIn .mv-files'), 'Retour ramène au mail');
+      assert.match(await m.evaluate(() => document.activeElement.textContent), /Convocation été/, 'et le focus à sa pièce');
+      await file('Convocation').click(); await shown();
+      assert.deepStrictEqual(asks(), [0], 'déjà lue : pas redemandée');
+      await m.click('#attBack'); await gone(m, '#attBox');
+      // le texte d'un tiers reste du texte
+      await file('.txt').click(); await says(m, '#attText', /<script>PWNED=1<\/script> salle B/);
+      assert.deepStrictEqual([await m.evaluate(() => window.PWNED), await m.locator('#attBox .scr script, #attBox .scr img').count()], [undefined, 0]);
+      await m.goBack(); await gone(m, '#attBox');
+      // abîmée : dite, rien de cassé
+      await file('abime').click(); await says(m, '#attBox .c-say', /illisible/); await m.goBack(); await gone(m, '#attBox');
+      assert.strictEqual(saves(), 0, 'jamais rangée dans les notes');
+      const dir2 = path.join(dir, 'mail', 'tmp');
+      assert.deepStrictEqual(fs.existsSync(dir2) ? fs.readdirSync(dir2) : [], [], 'aucun fichier ne reste sur le disque');
+      assert.ok(!fs.existsSync(path.join(vaultDir, 'Pièces jointes')));
+    },
+    async 'une pièce jointe : le réseau coupé, une fermeture avant la réponse'() {
+      const m = await open();
+      const file = (text) => m.locator('#mailIn .mv-files button', { hasText: text });
+      await read(m, 'Convocation au tournoi');
+      let mode = 'cut';
+      let give;
+      const held = new Promise((r) => { give = r; });
+      await m.route('**/api/mail/attachment/read', async (r) => {
+        if (mode === 'cut') return r.abort();
+        if (mode === 'held' && r.request().postDataJSON().n === 0) await held;
+        return r.continue();
+      });
+      await file('Convocation').click();
+      await m.waitForSelector('#attBox [data-attretry]');
+      mode = 'held';
+      await m.click('#attBox [data-attretry]');
+      await m.waitForSelector('#attBox [aria-busy]');
+      await m.click('#attBack'); await gone(m, '#attBox');
+      await file('.txt').click(); await says(m, '#attText', /salle B/);
+      const late = m.waitForResponse((r) => r.url().includes('/attachment/read'));
+      give(); await late;
+      await m.evaluate(() => new Promise((r) => { setTimeout(r, 0); }));
+      assert.ok(!/14h30/.test(await m.textContent('#attText')), 'la réponse en retard ne remplace pas ce qui est lu');
+      assert.match(await m.textContent('#attTitle'), /\.txt$/);
     },
     async 'archiver : 5 s pour annuler, puis une seule demande'() {
       const m = await open();
@@ -224,6 +310,30 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
       await until(() => tidied(m).length === 5, 'parti');
       await m.waitForTimeout(80);
       assert.strictEqual(await row(m, 'Samedi').count(), 0, 'plus là : la ligne reste partie');
+    },
+    async 'refusé après le départ de la page : redit à l\'ouverture, puis plus'() {
+      const { mail: real, outbox } = srv.accounts.deps;
+      let go;
+      const gate = new Promise((r) => { go = r; });
+      const m = await open();
+      await until(() => !srv.accounts.running.size, 'la boîte au calme');
+      srv.accounts.deps.mail = { ...real, syncMail: async (o) => { await gate; return real.syncMail(o); } };
+      const end = srv.accounts.sync('g1');
+      await read(m, /Match 6Rendez-vous 6$/);
+      await m.click('#mArchive');
+      await gone(m, '#mailBox');
+      const answered = m.waitForResponse((r) => r.url().endsWith('/api/mail/tidy'));
+      await m.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      assert.strictEqual((await (await answered).json()).later, true, 'gardé par le serveur');
+      srv.accounts.deps.outbox = { ...outbox, tidyImap: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:993'); } };
+      go(); await end;
+      Object.assign(srv.accounts.deps, { mail: real, outbox });
+      const n = await open();
+      await says(n, '#msay', /Pas archivé : « Match 6 »/);
+      await n.waitForSelector('#mlist .ml');
+      await n.click('#msay [data-mseen]');
+      await until(async () => !/Match 6/.test(await n.textContent('#msay')), 'fermé');
+      await until(async () => !(await (await fetch(srv.url + '/api/mails')).json()).undone.length, 'plus redit');
     },
     async '⋯ : corbeille confirmée, marquer lu, texte d\'origine'() {
       const m = await open();
@@ -514,6 +624,9 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
         await m.click('#boxes'); await look('mails-boites'); await m.goBack(); await gone(m, '#boxBox');
         await read(m); await look('mail');
         await m.click('#mMore'); await look('mail-plus'); await m.goBack(); await gone(m, '#moreMail');
+        await m.goBack(); await gone(m, '#mailBox'); await read(m, 'Convocation au tournoi'); await look('mail-pieces');
+        await m.locator('#mailIn [data-att]', { hasText: 'Convocation' }).click(); await m.waitForSelector('#attText:not([hidden])'); await look('piece-jointe'); await m.goBack(); await gone(m, '#attBox');
+        await m.locator('#mailIn [data-att]', { hasText: 'abime' }).click(); await m.waitForSelector('#attBox .c-say'); await look('piece-abimee'); await m.goBack(); await gone(m, '#attBox'); await m.goBack(); await gone(m, '#mailBox'); await read(m);
         await m.click('#mReply'); await ready(m); await m.fill('#rBody', 'Bonjour Madame,\n\nVoici mon attestation, valable jusqu\'en septembre.\n\nBonne journée,\nCamille'); await look('repondre');
         await m.click('#rToLine'); await m.fill('#rTo', 'nouveau@ailleurs.exemple'); await m.clock.fastForward(1000); await m.waitForSelector('#rKnown'); await look('repondre-nouvelle');
         await m.click('#rDrop'); await m.click('#rDrop'); await gone(m, '#replyBox');

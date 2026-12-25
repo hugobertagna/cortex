@@ -108,14 +108,19 @@ let addRead = 0;
 async function addLearn() {
   if (Date.now() - addRead < 60e3) return;
   addRead = Date.now();
-  const ctx = await window.CortexAddParse.context((p) => getJson(p, { headers: { 'X-Cortex': '1' } }));
+  const asked = window.CortexAddParse.context((p) => getJson(p, { headers: { 'X-Cortex': '1' } }));
+  adder.context(asked);
+  const ctx = await asked;
   if (ctx.canEvent === null) addRead = 0; // pas de réponse : redemandé la prochaine fois
-  adder.context(ctx);
 }
-function addOpen({ text = null, kind = null, mail = null } = {}) {
+// on : le jour touché dans le calendrier, pris tant que la phrase n'en dit pas un autre
+function addOpen({ text = null, kind = null, mail = null, on = null } = {}) {
   added.close();
   openPanel('add', addBox, addClose, addField());
-  if (text !== null) { addMail = mail; adder.set(text, kind); } else if (!adder.busy() && !adder.failed()) adder.refresh(); // « demain » relu à l'heure qu'il est
+  if (!adder.busy()) adder.on(on);
+  if (!adder.busy()) adder.usual(state.view === 'account' ? 'spend' : null); // ouvert depuis Argent : une dépense
+  if (text !== null) { addMail = mail; adder.set(text, kind); } else if (!adder.busy() && kind) adder.set(adder.text(), kind);
+  else if (!adder.busy() && !adder.failed()) adder.refresh(); // le même jour, nommé comme il l'est maintenant
   addLearn();
 }
 function addClose() { if (rec?.btn.closest('#addBox')) stopMic(); closePanel('add', addBox); }

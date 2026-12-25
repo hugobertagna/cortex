@@ -25,6 +25,75 @@ assert.strictEqual(store.history('mabcdef2', { maxTurns: 3 }).map((t) => t.q).jo
 assert.strictEqual(store.history('mabcdef2', { maxTurns: 50, maxChars: 50 }).length, 2, 'the newest within the size');
 store.record('cabcdef3', { q: 'Arrêtée', a: '', stopped: true });
 assert.deepStrictEqual(store.history('cabcdef3'), [], 'an answer without text is not given back');
+// an exchange about the user's money, where nothing encrypts the secrets: its answer in memory only, « Mail envoyé à Paul » added to it too
+const secrets = require(repo + '/lib/secrets');
+const { MasterKey } = require(repo + '/lib/master-key');
+{
+  const money = new Chats(path.join(scratch, 'chats-money'));
+  const file = () => fs.readFileSync(path.join(scratch, 'chats-money', 'chats', 'cmoney001.json'), 'utf8');
+  money.record('cmoney001', { q: 'Combien ?', a: 'Tu as payé 12,34 €.' }, { hidden: true });
+  money.add('cmoney001', 'Mail envoyé à Paul');
+  assert.match(money.get('cmoney001').turns[0].a, /12,34 €[^]*Mail envoyé à Paul$/);
+  money.record('cmoney001', { q: 'Et samedi ?', a: 'Tennis.' }, { session: 's9' });
+  assert.deepStrictEqual(money.history('cmoney001', { money: false }).map((t) => t.q), ['Et samedi ?'], 'switched off: not given back');
+  assert.strictEqual(money.history('cmoney001').length, 2);
+  assert.strictEqual(money.session('cmoney001'), null, 'its session is never resumed');
+  assert(!/12,34|Mail envoy/.test(file()) && /Tennis/.test(file()), 'nothing of it on the disk: ' + file());
+  const again = new Chats(path.join(scratch, 'chats-money'));
+  assert.match(again.get('cmoney001').turns[0].a, /elle n'est pas gardée/);
+  assert.deepStrictEqual([again.history('cmoney001').length, again.money('cmoney001')], [1, []]);
+}
+// where the secrets are encrypted: kept, question and name included, and read again only while Cortex is unlocked
+async function sealed() {
+  const base = path.join(scratch, 'chats-sealed');
+  const master = new MasterKey({ dir: path.join(scratch, 'chats-mk') });
+  await master.unlock('mot de passe inventé');
+  secrets.useMasterKey(master);
+  const file = (id = 'csealed01') => fs.readFileSync(path.join(base, 'chats', id + '.json'), 'utf8');
+  let s = new Chats(base);
+  assert.strictEqual(await s.ready(), false, 'no key before it is needed');
+  await s.ready({ create: true });
+  s.record('csealed01', { q: 'Combien chez Lunor ?', a: 'Tu as payé 12,34 €.', steps: [{ label: 'Cherche « Lunor »' }], sources: [{ kind: 'money', label: 'Dépenses, mars', go: { tab: 'spend' } }] }, { hidden: true, session: 's1' });
+  s.record('csealed01', { q: 'Et samedi ?', a: 'Tennis.' }, { session: 's2' });
+  s.record('csealed01', { q: 'C\'est beaucoup ?', a: 'Plutôt.' }, { hidden: true });
+  s.add('csealed01', 'Mail envoyé à Paul');
+  const shown = file().replace(/"sealed":"[^"]*"/g, ''); // a short word may turn up by chance in what is encrypted
+  assert(!/Lunor|12,34|beaucoup|Plutôt|Mail envoy|mars|"s1"|"s2"/.test(shown) && /Et samedi \?/.test(shown) && /Tennis/.test(shown), shown);
+  assert(!fs.readFileSync(path.join(base, 'chats.key'), 'utf8').includes(s.seal.key.toString('base64')), 'the key itself encrypted');
+  s = new Chats(base); // Cortex restarted
+  await Promise.all([s.ready(), s.ready()]);
+  let c = s.get('csealed01');
+  assert.deepStrictEqual([c.title, ...c.turns.map((t) => t.q)], ['Combien chez Lunor ?', 'Combien chez Lunor ?', 'Et samedi ?', 'C\'est beaucoup ?']);
+  assert.match(c.turns[2].a, /Plutôt\.[^]*Mail envoyé à Paul$/);
+  assert.deepStrictEqual([c.turns[0].steps.length, c.turns[0].sources[0].go.tab, c.turns[1].money], [1, 'spend', undefined]);
+  assert.deepStrictEqual([s.history('csealed01').length, s.history('csealed01', { money: false }).map((t) => t.q), s.money('csealed01').length], [3, ['Et samedi ?'], 2]);
+  assert.deepStrictEqual(s.list({ q: 'lunor' }).map((x) => x.id), ['csealed01'], 'found again');
+  // a turn put in another conversation, or changed: refused
+  const j = JSON.parse(file());
+  fs.writeFileSync(path.join(base, 'chats', 'cvole0001.json'), JSON.stringify({ ...j, id: 'cvole0001' }));
+  assert.match(s.get('cvole0001').turns[0].a, /ne se lit plus/);
+  s.remove('cvole0001');
+  // locked: said, and nothing of it goes to the assistant ; unlocked again: back
+  master.lock();
+  c = s.get('csealed01');
+  assert.match(c.turns[0].a, /Cortex est verrouillé/);
+  assert.deepStrictEqual([c.title, c.turns[0].q, c.turns[1].a, s.history('csealed01').length, s.money('csealed01').length], ['Question sur ton argent', 'Question sur ton argent', 'Tennis.', 1, 0]);
+  assert.strictEqual(await s.ready({ create: true }), false);
+  assert.strictEqual(s.list({ q: 'lunor' }).length, 0);
+  s.record('csealed01', { q: 'Et dimanche ?', a: 'Rien.' });
+  await master.unlock('mot de passe inventé');
+  await s.ready();
+  assert.deepStrictEqual(s.get('csealed01').turns.map((t) => t.q), ['Combien chez Lunor ?', 'Et samedi ?', 'C\'est beaucoup ?', 'Et dimanche ?']);
+  // the password lost, another master key: the old ones are lost and say it, the next ones are kept
+  master.forget();
+  await master.unlock('un autre');
+  s = new Chats(base);
+  await s.ready();
+  assert.match(s.get('csealed01').turns[0].a, /ne se lit plus/);
+  assert.strictEqual(await s.ready({ create: true }), true);
+  s.record('csealed02', { q: 'Combien ?', a: '5 €' }, { hidden: true });
+  assert.strictEqual(s.get('csealed02').turns[0].a, '5 €');
+}
 // « Réessayer »: the failed (or cut) answer to the same question is replaced, never one that worked
 const retry = new Chats(fs.mkdtempSync(path.join(scratch, 'chats-retry-')));
 retry.record('cretry01', { q: 'Q', a: 'Début', error: 'Claude est surchargé' });
@@ -38,6 +107,18 @@ retry.record('cretry01', { q: 'Encore une autre', a: 'R' }, { retry: true });
 assert.strictEqual(retry.get('cretry01').turns.length, 4, 'only the same question replaces');
 retry.record('cretry01', { q: 'Encore une autre', a: 'R2' });
 assert.strictEqual(retry.get('cretry01').turns.length, 5, 'without the flag, asked again by hand: both stay');
+// « Allumer et répondre » (the money was off): the same question replaces its « je ne peux pas encore », except when that answer also added a task
+const offer = [{ kind: 'money', label: 'Allumer et répondre', go: { set: true } }];
+retry.record('cmoney01', { q: 'Combien ?', a: 'Pas encore.', sources: offer }, { session: 's1' });
+assert.deepStrictEqual([retry.offered('cmoney01', 'Combien ?'), retry.offered('cmoney01', 'Autre'), retry.offered('crien0001', 'x')], [true, false, false]);
+retry.leave('cmoney01');
+assert.strictEqual(retry.session('cmoney01'), null, 'its session is not resumed');
+retry.record('cmoney01', { q: 'Combien ?', a: '12 €' }, { retry: true, hidden: true });
+assert.deepStrictEqual(retry.get('cmoney01').turns.map((x) => x.a), ['12 €']);
+retry.record('cmoney02', { q: 'Combien ? Et ajoute du lait', a: 'Ajouté.', sources: offer, wrote: true });
+assert.strictEqual(retry.offered('cmoney02', 'Combien ? Et ajoute du lait'), false);
+retry.record('cmoney02', { q: 'Combien ? Et ajoute du lait', a: 'R' }, { retry: true });
+assert.strictEqual(retry.get('cmoney02').turns.length, 2, 'what it wrote stays said');
 // the list: latest first, searched without accents or capitals, in questions and answers
 const ids = store.list().map((x) => x.id);
 assert.deepStrictEqual(ids, ['cabcdef3', 'mabcdef2', 'cabcdef1']);
@@ -115,6 +196,7 @@ const fakeApi = http.createServer((req, res) => {
 });
 
 (async () => {
+  await sealed();
   await new Promise((r) => fakeApi.listen(0, '127.0.0.1', r));
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${fakeApi.address().port}`;
   process.env.ANTHROPIC_API_KEY = 'test-not-a-real-key';
@@ -222,8 +304,8 @@ const fakeApi = http.createServer((req, res) => {
     const mJs = require('./env').phoneText();
     assert.match(appJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === aiState\.chatId[^\n]*closeChats\(\); return true; \}/);
     assert.match(mJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === state\.chatId[^\n]*return true; \}/);
-    assert.match(appJs, /aiAsk\(again, \{ retry: true \}\)/);
-    assert.match(mJs, /send\(text, \{ retry: true \}\)/);
+    assert.match(appJs, /aiAsk\(again, \{ retry: true, said \}\)/);
+    assert.match(mJs, /send\(text, \{ retry: true, said: own \}\)/);
     assert.match(appJs, /const lastChatKey = \(\) => 'lastChat:' \+ \(state\.vaultPath/);
     assert.ok(!/'lastChat'/.test(appJs), 'never one key for every folder of notes');
     assert.match(appJs, /setRightTab\('ai'\);\n\s*closeChats\(\);/, '« Interroge-moi » closes the list');

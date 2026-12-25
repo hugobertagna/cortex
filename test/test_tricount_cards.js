@@ -3,7 +3,7 @@
 // par un ami (sa part, « sans débit bancaire »), modifiée ou supprimée après l'envoi, deux Cortex. Sur un faux Tricount et un faux Mes
 // Dépenses, jamais les vrais.
 process.env.TZ = 'Europe/Paris';
-/* global document, pend, pendItems */
+/* global document, pend, pendItems, spendState */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -29,7 +29,7 @@ async function cards() {
     if (!client.status().connected) await client.connect({ url: app.url, key: WRITE });
     const tricount = new Tricount({ dir, base: tri.base, now });
     const spending = new Spending({ items: new Map() }, { dir, client, now });
-    return { dir, tricount, spending, cards: new TricountCards({ dir, tricount, spending, client, now }) };
+    return { dir, tricount, spending, cards: new TricountCards({ dir, settings: () => ({ tricountPart: { when: 'now' } }), /* sa part tout de suite ; d'office : test_part_tricount */ tricount, spending, client, now }) };
   };
   let a = await open('cartes-a');
   const { id } = await a.tricount.add(URL_OK, { click: true });
@@ -41,7 +41,7 @@ async function cards() {
   // payée par Bob : ma part seule, sans partage
   const courses = l.cards.find((c) => c.desc === 'Courses');
   assert.deepStrictEqual([courses.amount, courses.shared, courses.myShare, courses.owed, courses.date], [10, false, null, true, '2026-12-22']);
-  assert.match(courses.alert, /^Ta part est comptée maintenant.*refuse ce virement.*deux fois\.$/);
+  assert.match(courses.alert, /^Ta part est comptée maintenant.*« Ignorer » sur la carte de ce virement.*deux fois\.$/);
   assert.deepStrictEqual(names(l.apart), ['Remboursement', 'Taxi']);
   const pizza = l.cards.find((c) => c.desc === 'Pizza');
   assert.deepStrictEqual([pizza.amount, pizza.shared, pizza.myShare, pizza.sharedWith, pizza.date], [20, true, 10, 'Week-end', '2026-12-22']);
@@ -200,6 +200,7 @@ async function onScreen() {
   const vaultDir = fs.mkdtempSync(path.join(scratch, 'tricount-ecran-'));
   fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n');
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
+  srv.accounts._setSetting('tricountPart', { when: 'now' }); // sa part tout de suite ; d'office : test_tricount_part_page
   const errors = [];
   try {
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 900 } });
@@ -218,14 +219,24 @@ async function onScreen() {
     await page.waitForFunction(() => /lien de partage/.test(document.querySelector('#accTriMsg')?.textContent));
     await page.fill('#accTriForm [name=link]', URL_OK);
     await page.click('#accTriForm [type=submit]');
-    await page.waitForSelector('[data-tri-me]');
+    // the link is encrypted before the answer (DPAPI: a PowerShell, long on a loaded PC); a failure says what the page says
+    await page.waitForSelector('[data-tri-me], #accTriMsg.err', { timeout: 90000 });
+    assert.ok(await page.locator('[data-tri-me]').count(), 'le tricount n\'est pas lu : ' + await page.textContent('#accTriMsg'));
     assert.strictEqual(await page.locator('#accTricount img').count(), 0, 'un nom piégé est échappé');
     await page.selectOption('[data-tri-me]', 'm-moi');
     await page.waitForFunction(() => document.querySelector('[data-tri-me]')?.options.length === 2);
     await page.locator('#accTricount').screenshot({ path: path.join(scratch, 'tricount-comptes.png') });
+    // connexion lente : la ligne est touchée avant que la pile sache quoi montrer. C'est sa carte qui vient, pas la première
+    let free; const go = new Promise((r) => { free = r; });
+    await page.route('**/api/spending/lots', async (r) => { await go; await r.continue(); });
     await page.click('#actSpend');
     const show = async (name) => { await page.locator('#spList [data-k]:not([aria-disabled])', { hasText: name }).click(); const c = page.locator('#spPile .sp-card', { hasText: name }); await c.waitFor(); return c; };
     await page.locator('#spList [data-k]', { hasText: 'Pizza' }).waitFor();
+    await page.locator('#spList [data-k]', { hasText: 'Pizza' }).click();
+    free();
+    await page.locator('#spPile .sp-card').waitFor();
+    assert.match(await page.locator('#spPile .sp-card').innerText(), /Pizza/, 'la carte de la ligne touchée');
+    await page.unroute('**/api/spending/lots');
     await show('Pizza');
     const pizza = page.locator('#spPile .sp-card', { hasText: 'Pizza' });
     await pizza.locator('.sp-more summary').click();
@@ -233,7 +244,7 @@ async function onScreen() {
     assert.deepStrictEqual([await pizza.locator('[name=amount]').inputValue(), await pizza.locator('[name=myShare]').inputValue(), await pizza.locator('[name=myShare]').isVisible()], ['20', '10', true]);
     const courses = await show('Courses');
     assert.strictEqual(await courses.locator('[name=amount]').inputValue(), '10');
-    assert.match(await courses.textContent(), /refuse ce virement/);
+    assert.match(await courses.textContent(), /« Ignorer » sur la carte de ce virement/);
     assert.strictEqual(await courses.locator('[name=shared]').count(), 0);
     await courses.screenshot({ path: path.join(scratch, 'tricount-ami.png') });
     await courses.locator('.sp-more summary').click();
@@ -260,9 +271,10 @@ async function onScreen() {
     await page.waitForFunction(() => /Remboursement/.test(document.querySelector('.sorts-ign')?.textContent));
     // modifiée dans Tricount : dit après « Relire »
     for (const e of tri.st.registry.all_registry_entry) if (e.RegistryEntry.uuid === 'e-pizza') { e.RegistryEntry.amount = eur('-22.00'); e.RegistryEntry.allocations.forEach((x) => { x.amount = eur('-11.00'); }); }
-    await page.click('#spScan');
+    await page.click('#acPlus');
+    await page.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Relire mes mails' }).click();
     await page.waitForSelector('#spList [data-k^="c:"]');
-    await page.waitForSelector('#spScan:not([aria-busy])');
+    await page.waitForFunction(() => !spendState.scanning);
     await page.click('#spList [data-k^="c:"]');
     assert.strictEqual(app.db.expenses.length, 1);
     await page.click('#spPile [data-sp-seen]');
@@ -276,6 +288,7 @@ async function onScreen() {
     await phone.goto(srv.url + '/m.html', { waitUntil: 'load' });
     await phone.click('[data-pend]');
     await phone.locator('#spPile .sp-card').waitFor();
+    await phone.waitForFunction(() => pendItems().spend.some((x) => x.name === 'Bar')); // the first card may come before the list is whole
     await phone.evaluate(() => { const it = pendItems().spend.find((x) => x.name === 'Bar'); pend.piles.spend.go(it.key); });
     const bar = phone.locator('.sp-card', { hasText: 'Bar' });
     await bar.waitFor();
@@ -287,7 +300,8 @@ async function onScreen() {
     // ---- Tricount refuse : dit dans l'accueil et dans Comptes, une seule demande ----
     tri.st.override = () => [422, '{}'];
     const n = tri.st.seen.length;
-    await page.click('#spScan');
+    await page.click('#acPlus');
+    await page.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Relire mes mails' }).click();
     await page.waitForFunction(() => /à la main/.test(document.querySelector('#spSay').textContent));
     assert.strictEqual(tri.st.seen.length, n + 1);
     const got = await (await fetch(srv.url + '/api/tricount')).text();

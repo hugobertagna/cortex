@@ -3,3 +3,5 @@
 scripts/vm/* text eol=lf
 # un correctif se relit octet par octet
 *.patch text eol=lf
+# deux lignes ajoutées au même endroit : git garde les deux (sur un PC ; GitHub, lui, ne lit pas ce réglage)
+CHANGELOG.md merge=union

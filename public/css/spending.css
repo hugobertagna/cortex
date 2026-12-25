@@ -27,7 +27,7 @@
 /* la carte d'une dépense (public/spending-view.js) ; les champs servent aussi à « Ajouter une dépense » (public/spend-add.js) */
 .sp-card, .pv-card { display: grid; gap: 14px; margin: 0; min-width: 0; } .sp-card > *, .pv-card > * { min-width: 0; }
 .sp-head, .pv-head { display: flex; align-items: flex-start; gap: 8px; } :is(.sp-head, .pv-head) .c-b { flex: none; min-height: 32px; }
-.sp-name, .pv-name { font-size: 17px; line-height: 1.3; font-weight: 650; } .sp-from, .pv-sub, .pv-why { color: var(--muted); font-size: 13.5px; }
+.sp-name, .pv-name { font-size: 17px; line-height: 1.3; font-weight: 650; } .sp-from, .pv-sub, .pv-why { color: var(--muted); font-size: 13.5px; } .sp-from.sp-tri { color: var(--fg); font-weight: 600; } /* quel Tricount */
 .sp-sum { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .sp-part { color: var(--fg2); } button.c-amount { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; border-radius: var(--r-in); }
 :is(.sp-sum, .sp-grid, .sp-grid [data-f], .sp-share, .pv-edit)[hidden] { display: none; }
 .sp-card [data-pile-say]:empty, .pv-card [data-pile-say]:empty, .sp-card .sp-bud:empty { display: none; }
@@ -40,10 +40,10 @@
 .sp-bud { font-size: 13px; color: var(--fg2); } .sp-budget { margin: 7px 0 0; } .sp-budget b { font-family: var(--num); font-variant-numeric: tabular-nums; } .sp-budget.over, .sp-budget.over b { color: var(--late); }
 .sp-maybe { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); color: var(--fg2); font-size: 13.5px; } .sp-maybe b { color: var(--fg); }
 .sp-mrow { display: flex; align-items: center; gap: 10px; } .sp-mrow span { flex: 1; min-width: 0; } .sp-mrow .c-b, .sorts .c-say .c-b { background: var(--st-tile); min-height: 32px; } .sp-mrow .c-b:hover, .sorts .c-say .c-b:hover { background: var(--sel); }
+.pv-more { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } .pv-more[hidden] { display: none; } .pv-more .c-b { min-height: 42px; text-decoration: none; }
 .sp-acts, .pv-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } :is(.sp-acts, .pv-acts) .c-b { min-height: 42px; }
 
 /* une carte = une question, en grand, au-dessus de ce dont elle parle ; les réponses en bas, le reste dans « Détails » */
-.sp-help { margin: 0 0 10px; color: var(--fg2); font-size: 14px; line-height: 1.4; } .sp-help[hidden] { display: none; }
 .sp-q { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
 .sp-card .sp-head { flex-direction: column; align-items: stretch; gap: 10px; } .sp-card .sp-sum { gap: 3px 12px; } .sp-card .c-amount { font-size: 40px; white-space: nowrap; } .sp-part { font-size: 13.5px; } .sp-part:empty { display: none; }
 .sp-day { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; color: var(--fg2); font-size: 14px; }
@@ -59,13 +59,12 @@
 .bk-row.ask .c-b:not(.text) { background: var(--st-tile); } .bk-mail:focus { outline: none; /* reçoit le focus après un geste sur le mail : pas une commande */ } .bk-label { margin: 0; color: var(--muted); font-size: 12.5px; }
 .bk-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .bk-side { display: grid; gap: 10px; } .bk-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px; border-radius: var(--r-in); background: var(--st-tile); color: var(--fg); } .bk-cell small { color: var(--fg2); font-size: 12.5px; } .bk-cell .c-b { margin-top: 8px; }
 /* sa part (`partHtml`), et l'argent déjà reçu */
-.bk-part { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--r-card); background: var(--st-well); font-size: 14.5px; } .bk-part small, .bk-got small { display: block; color: var(--fg2); font-size: 13px; }
+.bk-part { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--r-card); background: var(--st-well); font-size: 14.5px; } .bk-part .bk-who { min-height: 44px; background: var(--st-tile); } .bk-part small, .bk-got small { display: block; color: var(--fg2); font-size: 13px; }
 .bk-sums { display: grid; gap: 6px; margin: 4px 0; } .bk-sums div { display: flex; justify-content: space-between; gap: 12px; } .bk-sums dd { margin: 0; font: 600 15px/20px var(--num); font-variant-numeric: tabular-nums; }
 .bk-say { display: grid; gap: 4px; } .bk-say label { display: grid; gap: 6px; font-size: 14.5px; font-weight: 650; } .bk-heard { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13.5px; color: var(--fg2); } .bk-heard[hidden] { display: none; } .bk-heard p { flex: 1 1 170px; min-width: 0; margin: 0; } .bk-heard b { color: var(--fg); } .bk-heard .c-b { flex: none; min-height: 32px; padding: 0 6px; margin: 0 -6px; } .bk-heard .c-b[hidden] { display: none; }
 .bk-got { display: grid; gap: 8px; font-size: 14px; } .bk-got > .c-b.text { justify-self: start; margin-left: -14px; } .bk-got:has([data-got-sum]) { padding: 14px 16px; border-radius: var(--r-card); background: var(--st-well); }
 .bk-in { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .bk-in.off { color: var(--fg2); cursor: default; } .bk-typed { display: grid; gap: 4px; color: var(--fg2); font-size: 13px; } .bk-typed .c-in { max-width: 160px; } .bk-sum:empty { display: none; } .bk-got .bk-acts .c-b { min-height: 34px; } .bk-got .bk-acts .c-b:not(.text) { background: var(--st-tile); }
 .bk-there { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 18px; color: var(--fg2); font-size: 13.5px; } .bk-there .i { width: 16px; height: 16px; color: var(--ok); }
-.bk-link { margin: 0; padding: 0 18px 8px 42px; color: var(--fg2); font-size: 13px; } .bk-link p { margin: 0 0 8px; }
 
 /* la carte d'« À valider » (public/pending-view.js) */
 .pv-card p { margin: 0; } .pv-acts.wait > :not(.c-grow, [data-main], [data-pv-stop]) { display: none; } .pv-acts.wait [data-main]:disabled { background: var(--st-well); color: var(--fg); transition: none; } .pv-edit { display: grid; gap: 10px; } .pv-card .c-quote { max-height: 38vh; overflow: auto; } .pv-known { cursor: pointer; } .pv-known .c-ck { align-self: center; }
@@ -76,7 +75,7 @@
 /* « Envoyer plusieurs » (public/spend-batch.js) : la liste à cocher, une ligne par dépense */
 .sp-many { flex: none; padding: 10px 14px; border-top: 1px solid var(--st-line); } .sp-many:has(> .hidden) { display: none; } .sp-many .c-b { width: 100%; }
 .sorts-many { margin: 4px 14px 10px; width: calc(100% - 28px); } .sb-view { display: none; }
-.sorts.batching > :not(.sb-view) { display: none; } .sorts.batching > .sb-view { display: flex; flex-direction: column; grid-column: 1 / -1; grid-row: 1 / -1; min-height: 0; overflow: hidden; }
+.sorts.batching > *, .sorts.lotting > * { display: none; } .sorts.batching > .sb-view:not(.sl-view), .sorts.lotting > .sl-view { display: flex; flex-direction: column; grid-column: 1 / -1; grid-row: 1 / -1; min-height: 0; overflow: hidden; }
 .sb-view .c-th { flex: none; } .sb-scroll { flex: 1; min-height: 0; overflow: auto; } .sb-scroll > div { width: min(760px, 100%); min-height: 100%; margin: 0 auto; padding: 0 16px; }
 .sb { display: flex; flex-direction: column; overflow-wrap: anywhere; } .sb-top { display: grid; gap: 8px; justify-items: start; } .sb-top > :is(.sb-report, .c-void, .sb-undo) { justify-self: stretch; }
 .sb-report ul { margin: 6px 0; padding-left: 18px; } .sb-report p { margin: 6px 0; } .sb-report .c-b { background: var(--st-tile); margin-top: 4px; } .sb-aside, .sb-note { margin: 0; color: var(--fg2); font-size: 13.5px; }
@@ -90,8 +89,19 @@
 .sb-edit .c-row { display: flex; flex-wrap: wrap; gap: 8px; } .sb-edit label[hidden] { display: none; }
 .sb-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 10px 0 14px; background: var(--st-tile); border-top: 1px solid var(--st-line); display: grid; gap: 8px; } .sb-foot[hidden] { display: none; }
 .sb-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .sb-acts .c-b { min-height: 42px; } .sb-acts .main, .sb-prog { font-variant-numeric: tabular-nums; text-align: center; } .sb-prog { justify-self: start; font-size: 16px; } .sb :is(.sb-prog, .c-b)[hidden] { display: none; }
+/* « À ranger d'un coup » (public/spend-lots.js) : les lots, puis les lignes d'un lot ouvert */
+.sl { display: grid; gap: 6px; padding: 0 14px 10px; } .sl.hidden, .sl[hidden], .sl:empty { display: none; }
+.sl-ask { display: grid; gap: 12px; } .sl-ask p { margin: 0; } .sl-what p { margin-top: 6px; }
+.sl-tell { display: grid; gap: 6px; margin: 4px 0 8px; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14px; line-height: 20px; } .sl-tell p { margin: 0; color: var(--fg2); } .sl-tell b { color: var(--fg); font-weight: 650; }
+.sl-note { margin: 0; padding: 0 4px; color: var(--fg2); font-size: 13px; }
+.sl-bad { padding-block: 10px; line-height: 20px; } .sl-said, .sl-run { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px 6px 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14px; font-variant-numeric: tabular-nums; } .sl-run .c-b:not(.text) { background: var(--st-tile); }
+.sl-in ul { list-style: none; margin: 0; padding: 0; } .sl-in > .sb-aside, .sl-in > .sl-run { margin: 4px 0 6px; } .sl-in > .sl-note { padding: 14px 0; } .sl-item { border-top: 1px solid var(--st-line); }
+.sl-line { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 6px; } label.sl-line { cursor: pointer; } label.sl-line:hover { background: var(--hover); } .sl-line > .c-ck { flex: none; } .sl-line .sp-amt { flex: none; } .sl-pair .c-row { padding: 0 6px 12px; }
 /* « Retirer plusieurs » (public/profile-many.js) : la ligne qui part et celle qui reste */
 .pm-row { border-top: 1px solid var(--st-line); } .pm-row label { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 12px 6px 12px 0; cursor: pointer; } .pm-row label:hover { background: var(--hover); } .pm-row .c-ck { justify-self: center; margin-top: 2px; }
 .pm-pair { display: grid; gap: 4px; font-size: 14.5px; } .pm-pair small { color: var(--fg2); font-size: 13px; } .pm-l { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px; align-items: baseline; }
 .pm-gone { font-weight: 600; } .pm-row :is(.pm-where, .pm-lost, .pm-why) { padding-left: 52px; } .pm-pair .pm-why { color: var(--fg); font-weight: 550; } .pm-why:empty { display: none; }
 .pm-report summary { cursor: pointer; min-height: 32px; line-height: 32px; } .pm-report .c-row { display: flex; flex-wrap: wrap; gap: 8px; } .sb-report ul.pm-gones { list-style: none; padding: 0; } .pm-gones li { display: flex; align-items: center; gap: 8px; }
+/* « Quand un ami paie, ma part compte » (public/tricount-part.js) */
+.tp-lost p { margin: 4px 0 0; } .tp-lost .c-row { flex-wrap: wrap; margin-top: 10px; } .tp-lost .c-b:not(.main, .text) { background: var(--st-tile); } .tp-form { display: grid; gap: 10px; margin-top: 10px; } .tp-form .c-row { margin-top: 0; } .tp-ask .c-say { padding: 0; background: none; } .tp-ask .tp-lost b { font-size: 22px; line-height: 1.25; text-wrap: balance; } .tp-ask .tp-lost p { margin-top: 10px; } .tp-msg:empty { display: none; }
+.tp-waits summary { line-height: 1.35; padding: 7px 0; } .tp-waits .sp-ign { padding: 4px 0; overflow-wrap: anywhere; } .tp-waits small { display: block; color: var(--fg2); font-size: 12.5px; } .tp-pick .as-row { padding: 6px 0; align-items: flex-start; }

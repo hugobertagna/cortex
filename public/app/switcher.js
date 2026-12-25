@@ -53,22 +53,29 @@ const SW_COMMANDS = [
   { label: 'Lien à lire…', words: ['lire', 'plus', 'tard', 'page', 'web', 'lien', 'article', 'garder'], icon: 'globe', run: () => openReadLater() },
   { label: 'Nouveau projet', words: ['nouveau', 'projet', 'creer'], icon: 'folder', run: () => window.Dashboard.newProject() },
   { label: 'Nouveau schéma', words: ['nouveau', 'schema', 'dessin', 'dessiner', 'croquis', 'excalidraw', 'carte mentale'], icon: 'draw', go: true, run: () => newDrawing() },
-  { label: 'Carte du cerveau', words: ['carte', 'graphe', 'etoiles', 'cerveau'], icon: 'map', go: true, run: () => openGraph() },
+  { label: 'Carte du cerveau', words: ['carte', 'graphe', 'etoiles', 'cerveau'], icon: 'map', go: () => extraOn('map'), run: () => useExtra('map', openGraph) },
   { label: 'Journal du jour', words: ['journal', 'jour', 'aujourdhui'], icon: 'pen', go: true, run: () => openDaily() },
   { label: 'Calendrier du journal', words: ['calendrier', 'journal', 'mois'], icon: 'cal', run: () => goScreen('notes', { view: 'journal' }) },
-  { label: 'Terminal', words: ['terminal', 'console'], icon: 'term', go: true, when: () => state.terminal, run: () => toggleTerminal(true) },
+  { label: 'Terminal', words: ['terminal', 'console'], icon: 'term', go: () => extraOn('term'), when: () => state.terminal, run: () => useExtra('term', () => toggleTerminal(true)) },
+  { label: 'Argent', words: ['argent', 'depenses', 'budget', 'banque', 'groupes', 'remboursement'], icon: 'coin', go: () => moneyThere(), run: () => (moneyThere() ? goScreen('spend') : openPrefs('money')) }, // rien de branché : ce qui se branche
   { label: 'Corbeille', words: ['corbeille', 'supprimees', 'poubelle'], icon: 'trash', go: true, run: () => openTrash() },
   { label: 'Réglages', words: ['reglages', 'parametres'], icon: 'gear', run: () => openPrefs() },
   { label: 'Apparence', words: ['reglages', 'apparence', 'theme', 'clair', 'sombre'], icon: 'sun', run: () => openPrefs('look') },
   { label: 'Rappels', words: ['reglages', 'rappels', 'notifications'], icon: 'bell', run: () => openPrefs('reminders') },
   { label: 'Ce PC', words: ['reglages', 'pc', 'distance', 'mises', 'jour'], icon: 'pc', run: () => openPrefs('pc') },
   { label: 'Mails et agendas', words: ['mails', 'agendas', 'comptes', 'ecole', 'pronote', 'tricount', 'depenses'], icon: 'mail', run: () => openAccounts() },
+  { label: 'Outils en plus', words: ['outils', 'plus', 'reglages', 'cacher', 'montrer', 'rapports', 'securite', 'modeles', 'hackerone'], icon: 'gear', run: () => openPrefs('look', { to: '#prefsExtras' }) },
+  { label: 'Siri', words: ['siri', 'iphone', 'reglages'], icon: 'gear', run: () => openPrefs('ai', { to: '#prefsSiri' }) },
+  { label: 'Reconnaissance du texte', words: ['reconnaissance', 'texte', 'scan', 'photo', 'ocr', 'reglages'], icon: 'gear', run: () => openPrefs('ai', { to: '#prefsOcr' }) },
+  { label: 'Compléter mon profil avec mes dossiers', words: ['completer', 'profil', 'dossiers', 'documents', 'apprendre', 'lire'], icon: 'folder', when: () => learnSt.ask?.length > 0, run: () => $('#dashLearnOpen').click() },
   { label: 'Santé de Cortex', words: ['sante', 'cortex', 'panne', 'reparer'], icon: 'heart', run: () => openHealth() },
   { label: 'Aide et raccourcis', words: ['aide', 'raccourcis', 'clavier'], icon: 'help', run: () => toggleHelp(true) },
 ];
+const moneyThere = () => !$('#actSpend').classList.contains('hidden');
 const swShown = (c) => !c.when || c.when();
+const SW_SMALL = new Set(['de', 'du', 'des', 'le', 'la', 'les', 'un', 'une', 'en', 'mon', 'ma', 'mes', 'avec']); // le nom entier d'une commande la trouve aussi
 const swCommands = (q) => {
-  const w = q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter(Boolean);
+  const w = q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter((x) => x && !SW_SMALL.has(x));
   return w.length && w[0].length >= 3 ? SW_COMMANDS.filter((c) => swShown(c) && w.every((x) => c.words.some((k) => k.startsWith(x)))) : [];
 };
 
@@ -144,7 +151,7 @@ function swItemOf(id) {
 function swGroups(q) {
   if (!q && sw.kind === 'all' && !sw.recent) {
     const last = state.recent.map((id) => { const n = state.byId.get(id); return n ? { id, kind: n.kind || 'md' } : swItemOf(id); }).filter(Boolean).slice(0, 5);
-    return [{ label: 'Ouverts récemment', items: last }, { label: 'Aller à', items: SW_COMMANDS.filter((c) => c.go && swShown(c)).map((cmd) => ({ cmd })) }].filter((g) => g.items.length);
+    return [{ label: 'Ouverts récemment', items: last }, { label: 'Aller à', items: SW_COMMANDS.filter((c) => (typeof c.go === 'function' ? c.go() : c.go) && swShown(c)).map((cmd) => ({ cmd })) }].filter((g) => g.items.length);
   }
   const names = swNames(q);
   const found = new Map((sw.answer || []).map((g) => [g.key, g]));
@@ -195,7 +202,7 @@ function swDraw() {
   $('#swSpin').classList.toggle('hidden', !sw.busy);
   $('#swMsg').innerHTML = sw.failed ? `<div class="c-say bad">${icon('warn')}<div class="c-grow"><b>La recherche ne répond pas.</b> ${esc(sw.failed)}</div><button type="button" class="c-b" data-sw="retry">Réessayer</button></div>`
     : sw.busy || count || (!q && sw.kind === 'all' && !sw.recent) || groups.length ? ''
-    : `<div class="c-void"><b>${q ? `Rien avec « ${esc(q)} »` : sw.kind === 'mails' ? (hasBox() ? 'Pas encore de mail' : 'Aucune boîte branchée') : 'Rien ici pour l\'instant'}</b><p>${q ? `Essaie moins de mots${sw.kind !== 'all' || sw.here ? ', ou cherche partout' : ''}.` : sw.kind === 'mails' ? (hasBox() ? 'La première lecture de ta boîte est en cours.' : 'Branche Gmail, Outlook ou iCloud dans Réglages, « Mails et agendas ».') : ''}</p>${q && (sw.kind !== 'all' || sw.here) ? '<button type="button" class="c-b" data-sw="all">Chercher partout</button>' : ''}</div>`;
+    : `<div class="c-void"><b>${q ? `Rien avec « ${esc(q)} »` : sw.kind === 'mails' ? (hasBox() ? 'Pas encore de mail' : 'Aucune boîte branchée') : 'Rien ici pour l\'instant'}</b><p>${q ? `Essaie moins de mots${sw.kind !== 'all' || sw.here ? ', ou cherche partout' : ''}.` : sw.kind === 'mails' ? (hasBox() ? 'La première lecture de ta boîte est en cours.' : 'Branche Gmail ou Outlook dans Réglages, « Mails et agendas ».') : ''}</p>${q && (sw.kind !== 'all' || sw.here) ? '<button type="button" class="c-b" data-sw="all">Chercher partout</button>' : ''}</div>`;
   $('#swSay').textContent = sw.busy ? '' : sw.failed ? 'La recherche ne répond pas.' : q ? (count ? `${count} résultat${count > 1 ? 's' : ''}` : 'Aucun résultat') : '';
   $('#swFilters').innerHTML = CortexSearch.KINDS.map(([k, label]) => `<button type="button" class="c-chip" data-k="${k}" aria-pressed="${sw.kind === k}">${label}</button>`).join('')
     + `<span class="c-grow"></span>${state.scope && !['mails', 'events'].includes(sw.kind) ? `<button type="button" class="c-chip" id="swHere" aria-pressed="${sw.here}" title="Seulement dans le dossier choisi dans Notes"><span class="c-cut">Dans ${esc(scopeTitle(state.scope))}</span></button>` : ''}<button type="button" class="c-chip" id="swRecent" aria-pressed="${sw.recent}">Plus récents</button>`;

@@ -1,7 +1,7 @@
 // L'assistant sur le PC (public/app/{assistant,actions,ai-settings,chats}.js) dans Chromium : sans moteur, vide, en
 // cours, arrêté, coupé ; ses cartes une à la fois ; ses conversations ; son profil. Le moteur et les gestes sont faux :
 // le flux est tenu par l'essai, rien ne part.
-/* global document, window, aiState, renderActions, goScreen, CortexTheme, getComputedStyle -- dans page.evaluate, côté page */
+/* global document, window, aiState, onActionsEvent, goScreen, CortexTheme, getComputedStyle -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -92,7 +92,7 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     return p;
   };
   // eslint-disable-next-line no-undef -- aiActions : un « let » de public/app/actions.js, côté page
-  const show = (p, list) => p.evaluate((l) => { aiActions = l; renderActions(); }, list);
+  const show = (p, list) => p.evaluate((l) => { onActionsEvent({ chatId: aiState.chatId, actions: l }); }, list);
   const text = (p, sel) => p.evaluate((s) => document.querySelector(s)?.innerText || '', sel);
   const asked = (p) => p.evaluate(() => window.asked);
   const ask = async (p, q) => { await p.fill('#aiInput', q); await p.press('#aiInput', 'Enter'); await p.waitForSelector('.ai-doing'); };
@@ -129,7 +129,8 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     await p.waitForSelector('.ai-did');
     assert.ok(!await seen(p, '.ai-doing'));
     assert.strictEqual(await text(p, '.ai-did summary'), '2 étapes');
-    assert.match(await text(p, '.ai-step.err'), /Lit un PDF : Fichier absent/);
+    assert.ok(!await p.isVisible('.ai-step.err'), 'une étape en échec ne s\'étale pas sous la question');
+    assert.match(await p.textContent('.ai-did .ai-step.err'), /Lit un PDF : Fichier absent/, 'elle est dans les étapes, à déplier');
     assert.strictEqual(await p.getAttribute('#aiSend', 'aria-label'), 'Envoyer');
     // l'étape et la source s'ouvrent au clavier
     await p.focus('.ai-did summary');
@@ -147,6 +148,23 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     assert.strictEqual(await p.getAttribute('#aiClip', 'aria-pressed'), 'false');
     await p.click('#aiClip');
     assert.strictEqual(await p.locator('#aiCtx [data-drop="note"]').count(), 1);
+
+    // ---------- l'essentiel d'abord : le reste plié, des réponses à cliquer, la capture en image, un tableau large en lignes ----------
+    await ask(p, 'Je suis libre quand ?');
+    await p.evaluate(() => { window.push({ type: 'text', delta: 'Deux jours possibles.\n\n### Plus de détails\n| Jour | Heure | Lieu | Prix |\n|---|---|---|---|\n| Vendredi | 15 h | Salon | 24 € |\n\nSources : [[Cours/Suites]]\nChoix : Vendredi 25 | Samedi 26' }, { type: 'shot', id: 'a'.repeat(24) }); window.finish(); });
+    await p.waitForSelector('.ans-acts button');
+    assert.deepStrictEqual(await p.locator('.ans-acts button').allInnerTexts(), ['Vendredi 25', 'Samedi 26']);
+    assert.strictEqual((await text(p, '.ai-msg.bot:last-child .ai-body')).trim().replace(/\s+/g, ' '), 'Deux jours possibles. Plus de détails', 'le reste est plié, la ligne des sources ne s\'écrit pas');
+    await p.click('.ai-msg.bot:last-child .ans-more summary');
+    assert.strictEqual(await p.evaluate(() => getComputedStyle(document.querySelector('.ans-wide td')).display), 'flex', 'un tableau large tient dans le panneau');
+    assert.ok(await p.evaluate(() => { const l = document.querySelector('.ai-flow'); return l.scrollWidth <= l.clientWidth; }));
+    assert.match(await p.getAttribute('.ans-shot img', 'src'), /^\/api\/ai\/shot\?chat=[\w-]+&id=a{24}$/);
+    await p.click('.ans-acts button >> nth=1');
+    await p.waitForSelector('.ai-doing');
+    assert.strictEqual((await asked(p)).at(-1).text, 'Samedi 26', 'le bouton envoie ce qu\'il écrit');
+    assert.strictEqual(await p.locator('.ans-acts').count(), 0, 'les réponses de la question d\'avant s\'en vont');
+    await p.evaluate(() => { window.push({ type: 'text', delta: 'Noté.' }); window.finish(); });
+    await p.waitForFunction(() => !document.querySelector('.ai-doing'));
 
     // ---------- arrêté, coupé : le début reste ; Réessayer refait la même question, sauf si quelque chose a été écrit ----------
     await ask(p, 'Et ensuite ?');
@@ -180,7 +198,8 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     assert.match(await text(p, '#aiActions'), /1 sur 4/);
     assert.ok(!await seen(p, '#aiAll'), 'une seule modification : pas de « Tout modifier »');
     assert.ok(await p.isDisabled('#aiActions [data-main]'), 'adresse jamais écrite : à cocher d\'abord');
-    assert.ok(!await seen(p, '#aiActions [data-pv="copy"]'), 'Copier attend « Modifier » (panneau étroit)');
+    assert.ok(!await seen(p, '#aiActions [data-pv="copy"]'), 'Copier est derrière « Plus »');
+    await p.click('#aiActions [data-pv="more"]');
     await p.click('#aiActions [data-pv="edit"]');
     assert.ok(await seen(p, '#aiActions [data-pv="copy"]') && await seen(p, '#aiActions .pv-edit'));
     await p.click('#aiActions .c-ck');
@@ -193,9 +212,35 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     await p.waitForFunction(() => window.asked.at(-1).text === 'Réservation validée, continue.');
     assert.deepStrictEqual(posts.at(-1), ['/api/actions/web', { id: 'w1' }]);
     await p.evaluate(() => window.finish());
-    await show(p, [{ id: 's1', type: 'site_login', site: 'Doctolib', url: 'https://doctolib.exemple/', reason: '<i>créneaux</i>' }]);
+    await show(p, [{ id: 's1', type: 'site_login', site: 'Doctolib', url: 'https://doctolib.exemple/', chatId: 'kvieux', reason: '<i>créneaux</i>' }]);
     assert.match(await text(p, '#aiActions'), /<i>créneaux<\/i>[\s\S]*Je ne tape jamais tes mots de passe/);
-    assert.strictEqual(await p.getAttribute('#aiActions a.c-fact', 'href'), '/bureau?url=' + encodeURIComponent('https://doctolib.exemple/'));
+    // le bouton principal porte le nom du site, dans cette même fenêtre (l'application n'en ouvre pas d'autre) ; le vrai site est écrit
+    assert.strictEqual((await text(p, '#aiActions a.main')).trim(), 'Se connecter à Doctolib');
+    assert.deepStrictEqual([await p.getAttribute('#aiActions a.main', 'href'), await p.getAttribute('#aiActions a.main', 'target')], ['/bureau?a=s1&c=kvieux&pc=1', null]);
+    assert.match(await text(p, '#aiActions .pv-sub'), /doctolib\.exemple/);
+    if (process.env.CORTEX_SHOTS) await p.screenshot({ path: path.join(process.env.CORTEX_SHOTS, 'site-pc.png') });
+    {
+      // « C'est fait » sur l'écran du serveur ramène ici : sa conversation, puis la suite, une fois, sans prendre ces mots pour les siens
+      const q = await open();
+      await q.goto(origin + '/?web=s1&c=kvieux', { waitUntil: 'load' });
+      await q.waitForFunction(() => window.asked.length === 1);
+      const [a] = await asked(q);
+      assert.deepStrictEqual([a.chatId, a.text, a.said], ['kvieux', 'Réservation validée, continue.', false]);
+      assert.match(await text(q, '#aiLog'), /Les suites \?/);
+      assert.strictEqual(new URL(q.url()).search, '', 'recharger la page ne redemande rien');
+      // et l'aller : le lien part dans cette même fenêtre
+      await q.evaluate(() => window.finish());
+      await show(q, [{ id: 's1', type: 'site_login', site: 'Doctolib', url: 'https://doctolib.exemple/', chatId: 'kvieux', reason: '' }]);
+      await q.route('**/bureau?*', (r) => r.fulfill({ contentType: 'text/html', body: 'écran du serveur' }));
+      await q.click('#aiActions a.main');
+      await q.waitForURL('**/bureau?a=s1&c=kvieux&pc=1');
+      // une conversation qui n'est plus là : rien n'est demandé dans une autre
+      const n = posts.length;
+      await q.goto(origin + '/?web=s1&c=perdue', { waitUntil: 'load' });
+      await q.waitForFunction(() => /pas retrouvé notre conversation/.test(document.querySelector('#toast, .toast')?.innerText || ''));
+      assert.deepStrictEqual([await asked(q), posts.length], [[], n]);
+      await q.context().close();
+    }
 
     // plusieurs rendez-vous à modifier : tous montrés, un clic, l'échec dit et réessayable
     await show(p, [update('u2', 'Match U18'), update('u3', 'Match U20')]);
@@ -223,7 +268,7 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     assert.ok(!await seen(p, '#aiCompose'));
     await p.click('#aiChatsList [data-open]');
     await p.waitForFunction(() => aiState.chatId === 'kvieux' && document.querySelector('.ai-did'));
-    assert.match(await text(p, '#aiLog'), /Les suites \?[\s\S]*1 étape[\s\S]*Lit un PDF : Fichier absent[\s\S]*Une suite avance\.[\s\S]*Suites/);
+    assert.match(await text(p, '#aiLog'), /Les suites \?[\s\S]*1 étape[\s\S]*Une suite avance\.[\s\S]*Suites/);
     await p.click('#aiConvs');
     await p.waitForSelector('#aiChatsList [data-del]');
     await p.click('#aiChatsList [data-del]');

@@ -50,6 +50,50 @@ async function setup({ mails = [], ops = [], shops = [], expenses = [], events =
 }
 const refused = (status, re) => (e) => { assert.strictEqual(e.status, status, e.message); if (re) assert.match(e.message, re); return true; };
 
+// payée en entier pour quelqu'un d'autre : sans question, sauf s'il en reste une autre sur sa carte (quel mail va avec ?)
+async function paidForOther() {
+  const others = { to: 'Ana', list: 'Voyage', line: 'Cadeau' };
+  for (const [mails, want] of [[[], []], [[bill('Velta', 31.42, 4), bill('Mirvo', 31.42, 4)], ['x']]]) {
+    const t = await setup({ ops: [op('ZEPHYR', 31.42, ymd(4), { ref: 'x' })], mails });
+    t.box.hintFor = () => ({ id: 't:a', kind: 'tricount', sure: true, name: 'Voyage', total: 31.42, myShare: 0, already: 0, part: 0, others });
+    const l = await t.box.list();
+    assert.deepStrictEqual([l.cards.map((c) => c.key), l.rows[0].state], [want, want.length ? 'new' : 'others']);
+    if (want.length) assert.strictEqual(l.cards[0].bank.mail.maybe.length, 2);
+    t.stop();
+  }
+}
+// en cours : montrée, jamais envoyée, jamais comptée ; ce que la banque disait il y a trois jours n'est plus « en cours »
+async function waits() {
+  const t = await setup({ ops: [op('BAR DU COIN', 7.5, ymd(2))] });
+  t.bank.lastRead = t.clock.t - 3600e3;
+  const before = await t.box.list();
+  assert.deepStrictEqual(before.waiting, []);
+  t.bank.waits = [{ label: 'ACHAT CB EN COURS', amount: -4.2, on: null }, { label: 'ACHAT CB LUNOR 24.12.26 CARTE NUMERO 000', amount: -18, on: ymd(0) }, { label: 'VIREMENT DE M. ARNO VESTRI PIZZAS', amount: 14, on: ymd(1) }];
+  const asked = t.db.asked;
+  const l = await t.box.list();
+  assert.deepStrictEqual(l.waiting, [
+    { name: 'Opération de la banque', memo: '', amount: 4.2, income: false, date: null }, { name: 'Lunor', memo: '', amount: 18, income: false, date: ymd(0) }, { name: 'Virement d\'Arno Vestri', memo: 'Pizzas', amount: 14, income: true, date: ymd(1) },
+  ]);
+  assert.deepStrictEqual({ ...l, waiting: [] }, before, 'le reste ne bouge pas : ni carte, ni ligne, ni total');
+  assert.strictEqual(t.db.asked, asked, 'rien ne part à Mes Dépenses');
+  assert.deepStrictEqual((await t.box.list({ brief: true })).waiting, [], 'la pastille n\'en parle pas');
+  // Mes Dépenses débranchée : le compte se lit quand même
+  const off = t.client.status;
+  t.client.status = () => ({ connected: false });
+  assert.strictEqual((await t.box.list()).waiting.length, 3);
+  t.client.status = off;
+  const good = t.bank.waiting;
+  t.bank.waiting = async () => { throw new Error('illisible'); };
+  assert.deepStrictEqual(await t.box.list(), before, 'illisible : le compte se montre quand même');
+  t.bank.waiting = good;
+  t.clock.t += 2 * 864e5;
+  assert.deepStrictEqual((await t.box.list()).waiting, [], 'lue il y a plus de deux jours');
+  t.bank.lastRead = t.clock.t;
+  t.bank.state = 'expired';
+  assert.deepStrictEqual((await t.box.list()).waiting, [], 'accord fini : plus rien ne la mettrait à jour');
+  t.stop();
+}
+
 async function firstTime() {
   // trois mois d'opérations, presque toutes déjà dans Mes Dépenses : une ligne, pas des centaines de cartes
   const ops = Array.from({ length: 230 }, (_, i) => op('LUNOR', 10 + i / 100, ymd(i % 90)));
@@ -99,34 +143,42 @@ async function firstTime() {
 }
 
 // « Relier à ma banque » : jamais sans clic, un seul clic pour toutes, une coupure se reprend sans rien refaire
-async function linkAll() {
+async function linkMany() {
   const ops = Array.from({ length: 190 }, (_, i) => op('LUNOR', 10 + i / 100, ymd(i % 80)));
   const t = await setup({ ops, shops: [{ word: 'lunor', name: 'Lunor', category: 'Loisirs' }], expenses: ops.map((o, i) => spent('e' + i, 'Lunor', -o.amount, i % 80)) });
+  const id = (n) => 'lien-' + String(n).padStart(20, '0');
+  const pairs = (l) => l.link.sure.map((x) => ({ key: x.key, to: x.to.id }));
   let l = await t.box.list();
-  assert.deepStrictEqual([l.there, l.loose, l.linking, Object.keys(t.db.refs).length], [190, 190, undefined, 0]);
-  await assert.rejects(t.box.linkAll(12), refused(409, /a changé/));
-  await assert.rejects(t.box.linkAll(NaN), refused(409));
+  assert.deepStrictEqual([l.there, l.loose, l.link.sure.length, l.link.doubt.length, l.linking, Object.keys(t.db.refs).length], [190, 190, 190, 0, undefined, 0]);
   const before = JSON.stringify(t.db.expenses);
   t.db.failAt = 61; // Mes Dépenses demande une pause au milieu
-  const [x, y] = await Promise.all([t.box.linkAll(190), t.box.linkAll(190)]);
-  assert(x.ok && y.ok, 'double appui : un seul départ');
-  await t.box.linked;
+  const items = pairs(l);
+  for (const box of [t.box]) {
+    box.linkWaitMs = 0;
+    await assert.rejects(box.linkSome({ id: 'x', items }), refused(400));
+    await assert.rejects(box.linkSome({ id: id(1), items: [] }), refused(400));
+    const [x, y] = await Promise.all([box.linkSome({ id: id(1), items }), box.linkSome({ id: id(1), items })]);
+    assert.deepStrictEqual([x.total, y.total], [190, 190], 'double appui : un seul départ');
+    await assert.rejects(box.linkSome({ id: id(2), items }), refused(409, /déjà en train/));
+    await box.linked;
+  }
   assert.strictEqual(Object.keys(t.db.refs).length, 60);
   l = await t.box.list();
-  assert.deepStrictEqual([l.there, l.loose, l.linking.done], [190, 130, 60]);
+  assert.deepStrictEqual([l.there, l.loose, l.linking.done, l.linking.left], [190, 130, 60, 130]);
   assert.match(l.linking.why, /pause/);
-  // Cortex redémarré : le bouton dit ce qui reste ; une dépense supprimée entre-temps est laissée
+  // Cortex redémarré : le lot dit ce qui reste ; une dépense supprimée entre-temps est laissée
   const { box } = t.boot();
-  assert.strictEqual((await box.list()).loose, 130);
+  box.linkWaitMs = 0;
+  l = await box.list();
+  assert.deepStrictEqual([l.loose, l.link.sure.length], [130, 130]);
   const gone = ops.find((o) => !t.db.refs[o.ref]);
-  const e = t.db.expenses.findIndex((k) => k.amount === -gone.amount);
-  t.db.expenses.splice(e, 1);
+  t.db.expenses.splice(t.db.expenses.findIndex((k) => k.amount === -gone.amount), 1);
   t.db.links = 0;
-  await box.linkAll(130);
+  await box.linkSome({ id: id(3), items: pairs(l) });
   await box.linked;
   assert.deepStrictEqual([t.db.links, Object.keys(t.db.refs).length], [129, 189], 'seulement ce qui restait');
   l = await box.list({ fresh: true });
-  assert.deepStrictEqual([l.there, l.loose, l.linking.done, l.linking.why, l.cards.length + l.likely.length], [190, 0, 129, null, 0], 'supprimée dans l\'appli : pas reproposée');
+  assert.deepStrictEqual([l.there, l.link.sure.length, l.linking.done, l.linking.left, l.linking.why, l.cards.length + l.likely.length], [190, 0, 129, 1, null, 0], 'supprimée dans l\'appli : pas reproposée');
   assert.strictEqual(JSON.stringify(t.db.expenses), JSON.stringify(JSON.parse(before).filter((k) => k.amount !== -gone.amount)), 'rien d\'ajouté, rien de changé');
   t.stop();
 }
@@ -317,13 +369,53 @@ async function received() {
   t.stop();
 }
 
+// une rentrée déjà notée en « Remboursements reçus » : Mes Dépenses ne la compte pas dans le budget, donc elle peut réduire ta part ;
+// en « Revenus », non. Une seule fois, et elle reste reliée à sa ligne de l'appli
+async function refundsNoted() {
+  const v = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
+  const ops = [v('v', 'VIREMENT A VILLA DES PINS SARL', -900, 2), v('w', 'VIREMENT A SARL DUPIN', -400, 1), v('a', 'VIREMENT DE MLE LINA DORVAL', 300, 20), v('b', 'VIREMENT DE MR OSCAR VELIN', 200, 15), v('d', 'VIREMENT DE MR ANTON BRISE', 77, 9)];
+  const back = (id, desc, amount, ago, category = 'Remboursements reçus') => ({ ...spent(id, desc, amount, ago), category });
+  const t = await setup({ ops, shops: [{ word: 'dorval', name: 'Dorval', category: 'Remboursements reçus' }, { word: 'velin', name: 'Velin', category: 'Revenus' }],
+    expenses: [back('R1', 'Dorval', 300, 20), back('R2', 'Velin', 200, 15, 'Revenus'), back('R3', 'Anniversaire', 77, 8)] });
+  t.db.categories.push({ id: 'rr', name: 'Remboursements reçus', icon: '', color: '#888', budget: null });
+  await t.box.list({ fresh: true });
+  const seen = async (ref) => Object.fromEntries((await t.box.incomes(ref)).map((x) => [x.ref, [x.state, x.free]]));
+  assert.deepStrictEqual(await seen('v'), { a: ['there', true], b: ['there', false], d: ['new', true] });
+  assert.deepStrictEqual([(await t.box.share('v', { refs: ['a'] })).share, (await t.box.share('v', { refs: ['a', 'd'] })).share], [600, 523], 'd ressemble à R3, un remboursement : rien à demander');
+  await assert.rejects(t.box.share('v', { refs: ['a', 'b'] }), refused(409, /déjà notée.*deux fois.*« Remboursements reçus »/));
+  assert.deepStrictEqual([(await t.box.share('v', { typed: 300 })).noted, (await t.box.share('v', { typed: 200 })).noted.map((x) => x.id)], [[], ['R2']]);
+  const f = { desc: 'Villa', category: 'Loisirs', shared: true };
+  // refusée net : elle redevient libre, et reste reliée
+  t.db.fail = 400;
+  await assert.rejects(t.box.send('v', { ...f, received: { refs: ['a'] } }));
+  assert.deepStrictEqual([(await seen('w')).a, t.box.state.marks.a.id], [['there', true], 'R1']);
+  t.db.fail = null;
+  const r = await t.box.send('v', { ...f, received: { refs: ['a'] } });
+  assert.deepStrictEqual([r.expense.amount, r.expense.myShare, t.db.expenses.filter((e) => e.id === 'R1').length], [900, 600, 1]);
+  // jamais deux fois, même après un redémarrage
+  Object.assign(t, t.boot());
+  await t.box.list();
+  assert.deepStrictEqual([(await seen('w')).a, t.box.spentAs('a')], [['used', false], 'R1']);
+  await assert.rejects(t.box.share('w', { refs: ['a'] }), refused(409, /autre dépense/));
+  // supprimée de l'appli et proposée de nouveau : elle réduit toujours la part, donc pas un revenu
+  t.db.expenses = t.db.expenses.filter((e) => e.id !== 'R1');
+  t.db.refs = Object.fromEntries(Object.entries(t.db.refs).filter(([, id]) => id !== 'R1'));
+  await t.box.again('a');
+  assert(!(await t.box.list({ fresh: true })).income.some((c) => c.key === 'a'));
+  // rangée depuis en « Revenus » : regardé au moment de l'envoi
+  t.db.expenses.find((e) => e.id === 'R3').category = 'Revenus';
+  await assert.rejects(t.box.send('w', { ...f, desc: 'Dupin', received: { refs: ['d'] } }), (e) => e.status === 409 && e.maybe[0].id === 'R3');
+  t.stop();
+}
+
 // l'argent venu d'un autre de ses comptes, sa catégorie changée sur la ligne, ce que dit un groupe
 async function inside() {
   const wire = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
   const ops = [
     op('GITE DU LAC', 300, ymd(4), { ref: 'pay' }), wire('own', 'VIREMENT DE COMPTE BLEU', 300, 2), // débité deux jours après
     wire('out', 'VIREMENT A LIVRET BLEU', -80, 6), wire('in', 'VIREMENT DE LIVRET BLEU', 80, 6),
-    op('LUNOR', 9, ymd(1), { ref: 'lunor' }), op('ORBAN', 80, ymd(8), { ref: 'grp' }), wire('zoe', 'VIREMENT DE MME ZOE INVENTEE', 40, 5),
+    op('LUNOR', 9, ymd(1), { ref: 'lunor' }), op('ORBAN', 80, ymd(8), { ref: 'grp' }),
+    wire('to', 'VIREMENT A M. NOE INVENTE', -61, 9), wire('from', 'VIREMENT DE COMPTE VERT', 61, 9), op('MIRVO', 45, ymd(10), { ref: 'buy' }), wire('own2', 'VIREMENT DE LIVRET BLEU', 45, 10), wire('zoe', 'VIREMENT DE MME ZOE INVENTEE', 40, 5),
   ];
   const t = await setup({ ops, shops: [{ word: 'lunor', name: 'Lunor', category: 'Loisirs' }] });
   const card = async (k) => { const l = await t.box.list(); assert.ifError(l.error); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === k); };
@@ -351,11 +443,24 @@ async function inside() {
   await t.box.send('pay', { desc: 'Gîte', category: 'Loisirs' });
   assert.deepStrictEqual(t.db.expenses.map((e) => [e.amount, e.category]), [[300, 'Virements internes'], [300, 'Loisirs']]);
 
-  // « L'argent arrive de mon livret, puis je paie quelqu'un » : écarter la rentrée ne touche pas à la sortie, qui reste une dépense
+  // l'autre moitié : un virement vers un livret pose la même question, avant ou après la réponse sur la rentrée
+  c = await card('out');
+  assert.deepStrictEqual([c.decide, c.bank.saves, c.inside], ['inside', true, 'Virements internes']);
   await t.box.ignore('in', 'inside');
-  assert.deepStrictEqual([(await row('in')).state, (await row('out')).state, (await card('out')).decide], ['ignored', 'new', 'category']);
+  assert.deepStrictEqual([(await row('in')).state, (await row('out')).state, (await card('out')).decide], ['ignored', 'new', 'inside']);
   await t.box.undoIgnore('in');
-  // la sortie n'est un virement entre ses comptes que s'il le dit lui-même
+  // vers un autre de ses comptes, sans le mot livret : seulement après son « Oui » ; un achat du même prix reste une dépense
+  assert.strictEqual((await card('to')).decide, 'category', 'avant sa réponse, rien ne le dit');
+  await t.box.send('from', { desc: 'Compte vert', category: 'Virements internes' });
+  c = await card('to');
+  assert.deepStrictEqual([c.decide, c.bank.saves, c.bank.mirror.inside], ['inside', undefined, true]);
+  await t.box.send('own2', { desc: 'Livret', category: 'Virements internes' });
+  assert.notStrictEqual((await card('buy')).decide, 'inside', 'un vrai achat payé avec l\'épargne');
+  // une catégorie à lui pour son épargne : rien à demander
+  await t.box.setCategory('out', 'Loisirs');
+  assert.strictEqual((await card('out')).decide, null, 'choisie par lui');
+  await t.box.setCategory('out', 'Alimentation');
+  delete t.box.state.cats.out;
   await t.box.send('out', { desc: 'Livret bleu', category: 'Virements internes' });
   assert.deepStrictEqual([t.db.expenses.at(-1).category, (await row('in')).state, (await card('in')).decide], ['Virements internes', 'new', 'inside']);
 
@@ -387,7 +492,7 @@ async function inside() {
   await assert.rejects(t.box.send('grp', { ...f, hint: 'autre' }), refused(409));
   part = 0;
   await assert.rejects(t.box.send('grp', { ...f, myShare: 5 }), refused(409));
-  assert.deepStrictEqual([joined, t.db.expenses.length], [[], 4], 'rien n\'est parti');
+  assert.deepStrictEqual([joined, t.db.expenses.length], [[], 6], 'rien n\'est parti');
   await t.box.send('grp', { ...f, myShare: 0 });
   assert.deepStrictEqual([joined, t.db.expenses.at(-1).myShare, t.db.expenses.at(-1).sharedWith], [[['g', 'grp', 80]], 0, 'Lac']);
   await t.box.ignore('zoe', 'refund');
@@ -421,7 +526,7 @@ async function account() {
   assert.deepStrictEqual([by.out.mirror.ref, by.in.mirror.ref, by.out.mirror.name, by.new.mirror], ['in', 'out', by.in.name, null]);
   // ce qui se décide sur la carte, ce qui s'ajoute d'un clic
   const cards = Object.fromEntries([...l.cards, ...l.likely, ...l.income].map((c) => [c.key, c]));
-  assert.deepStrictEqual(['new', 'like', 'out', 'in', 'pay', 'twin1', 'twin2', 'grp', 'odd'].map((k) => cards[k].decide), [null, 'maybe', 'category', 'inside', null, 'category', 'category', 'part', 'category']);
+  assert.deepStrictEqual(['new', 'like', 'out', 'in', 'pay', 'twin1', 'twin2', 'grp', 'odd'].map((k) => cards[k].decide), [null, 'maybe', 'inside', 'inside', null, 'category', 'category', 'part', 'category']);
   // le groupe : demandé avec ce que la banque dit, seulement ce qui reste à compter, une panne n'enlève pas la carte
   assert.deepStrictEqual(asked.find((o) => o.ref === 'grp'), { ref: 'grp', name: 'Orban', memo: '', label: ops[9].label, amount: 80, income: false, date: ymd(8) });
   assert.deepStrictEqual([cards.grp.hint.id, cards.grp.hint.part, cards.grp.shared, cards.in.hint], ['7', 30, false, null]);
@@ -466,9 +571,10 @@ async function many() {
   const ops = Array.from({ length: 200 }, (_, i) => op(`MAGASIN ${'ABCDEFGHIJ'[i % 10]}${'KLMNOPQRST'[(i / 10) % 10 | 0]}`, 5 + i / 10, ymd(i % 59)));
   const t = await setup({ ops, expenses: Array.from({ length: 3000 }, (_, i) => spent('e' + i, `Achat ${i % 90}`, 1000 + i, i % 700)) });
   await t.box.list();
-  const from = Date.now();
+  const from = process.cpuUsage(); // the work done, not the clock: other programs on the PC made it slower, not Cortex
   const l = await t.box.list();
-  const ms = Date.now() - from;
+  const used = process.cpuUsage(from);
+  const ms = Math.round((used.user + used.system) / 1000);
   assert.strictEqual(l.rows.length, 200);
   console.log(`  200 opérations, 3 000 dépenses : ${ms} ms`);
   assert(ms < 1500, ms + ' ms');
@@ -581,7 +687,7 @@ async function troubles() {
   assert.match((await t.box.list()).bankError, /ne répond pas/);
   assert.strictEqual((await t.spending.list()).waiting.length, 1, 'une panne ne fait pas revenir les mails');
   t.bank.state = 'expired'; t.bank.error = null;
-  assert.match((await t.box.list()).bankError, /Reconnecte-la/);
+  assert.match((await t.box.list()).bankError, /Relie-la de nouveau dans Réglages, « Banque »/);
   assert.strictEqual((await t.spending.list()).cards.length, 1, 'plus de lecture : le mail n\'attend pas pour rien');
   t.bank.state = 'ok'; t.bank.fail = 'Écris ton mot de passe Cortex.';
   assert.match((await t.box.list()).error, /mot de passe/);
@@ -632,6 +738,35 @@ async function batch() {
   t.stop();
 }
 
+// la même dépense vue par la banque et par un Tricount : la raison dite à l'écran cite l'opération, jamais sur le disque
+async function batchReasons() {
+  const a = op('SECRETBAR', 1234.56, ymd(3));
+  const t = await setup({ ops: [a] });
+  await t.box.list();
+  const date = a.paidOn;
+  const maybe = [{ id: 'z', desc: 'Secretbar', amount: 1234.56 }];
+  const tricountCards = { shown: () => ({ amount: 1234.56, date }), send: async () => { throw Object.assign(new Error('Elle y est peut-être déjà.'), { status: 409, maybe }); }, wasSent: () => false };
+  const make = (more = {}) => new SpendBatch({ dir: t.dir, spending: t.spending, tricountCards, bankBox: t.box, gapMs: 1, ...more });
+  const raw = () => fs.readFileSync(path.join(t.dir, 'spend-batch.json'), 'utf8');
+  const item = (from, key, twins) => ({ key, from, name: from === 'bank' ? 'Secretbar' : 'Sortie', was: { amount: 1234.56, date }, twins, fields: { desc: from === 'bank' ? 'Secretbar' : 'Sortie', amount: 1234.56, date, category: 'Loisirs' } });
+  // pas vue à l'écran : laissée, avec sa raison
+  let lot = make();
+  lot.start({ id: 'lot-' + '2'.padStart(20, '0'), items: [item('bank', a.ref, []), item('tricount', 'T1:1', [])], count: 2, cents: 246912 });
+  await lot.done;
+  assert.deepStrictEqual(lot.status().items.map((i) => i.status), ['sent', 'left'], JSON.stringify(lot.status()));
+  assert.match(lot.status().items[1].why, /Secretbar.*1\D?234,56.*vient de partir/);
+  assert(!/secret/i.test(raw()), raw());
+  assert.match(make().status().items[1].why, /^elle ressemble à une autre, qui vient de partir$/, 'après un redémarrage, la raison sans le nom');
+  // vue et cochée, mais Mes Dépenses l'a déjà : même règle
+  lot = make();
+  lot.start({ id: 'lot-' + '3'.padStart(20, '0'), items: [item('tricount', 'T1:2', [])], count: 1, cents: 123456 });
+  await lot.done;
+  assert.match(lot.status().items[0].why, /Secretbar.*déjà dans Mes Dépenses/);
+  assert(!/secret/i.test(raw()), raw());
+  assert.match(make().status().items[0].why, /^elle ressemble à une dépense déjà dans Mes Dépenses/);
+  t.stop();
+}
+
 // par les routes, sur un vrai Cortex : la banque donnée au démarrage, rien dans le journal
 async function routes() {
   const a = op('SECRETBAR', 18.4, ymd(3));
@@ -665,6 +800,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkAll, twins, mailOfRow, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [waits, paidForOther, firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, refundsNoted, account, inside, many, sending, lateAnswer, troubles, batch, batchReasons, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

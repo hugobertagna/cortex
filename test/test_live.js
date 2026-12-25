@@ -2,7 +2,7 @@
 // page se rebranche, relit ce qu'elle a manqué, reçoit de nouveau les événements, et ce qui est en train d'être tapé reste.
 // Une session finie ne boucle pas. Sans le flux, un envoi ou une dépense changée se voit quand même dans le mois.
 // PC et téléphone, dans Chromium ; faux Mes Dépenses, fausse banque, tout est inventé ; sauté sans Playwright.
-/* global document, goScreen, openNote -- dans page.evaluate, côté page */
+/* global document, goScreen, openNote, ac, acDraw -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -80,23 +80,24 @@ function relay() {
     srv.bankBox._forget();
   };
   const errors = [];
-  async function open(phone) {
+  async function open(phone, before = () => {}) {
     const ctx = await browser.newContext(phone ? { ...pw.devices['iPhone 13'] } : { viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     page.on('pageerror', (e) => errors.push(e.message));
+    await before(page);
     await page.goto(gate.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
     return page;
   }
   // ce que chaque page montre : le bandeau, le total du mois, « Ajouter » de la première ligne, une dépense de l'autre onglet
   const PC = {
     name: 'PC', live: '#sbLive', add: '#spList [data-ac-add]', tab: (t) => `#moneyTabs [data-mo="${t}"]`,
-    go: (page) => page.waitForFunction(async () => {
-      const seen = () => Boolean(document.querySelector('#acMonth:not(.hidden) .mo-total')?.getClientRects().length);
-      if (!seen()) await goScreen('spend');
+    go: (page) => page.waitForFunction(() => {
+      const seen = () => Boolean(document.querySelector('#acSum b')?.getClientRects().length);
+      if (!seen()) goScreen('spend');
       return seen();
     }, null, { polling: 300 }),
-    total: (page, t) => page.waitForFunction((x) => document.querySelector('#acMonth .mo-total')?.textContent.includes(x), t),
+    total: (page, t) => page.waitForFunction((x) => document.querySelector('#acSum b')?.textContent.includes(x), t),
   };
   const PHONE = {
     name: 'téléphone', live: '#live', add: '#acList [data-ac-add]', tab: (t) => `#acTabs [data-mo="${t}"]`,
@@ -110,6 +111,21 @@ function relay() {
       await up();
       const who = phone ? 'tel' : 'pc';
       await reset(who);
+
+      // ---------- changé pendant que la page s'ouvre : elle a déjà lu, son flux n'est pas encore branché ----------
+      let plug;
+      const late = new Promise((r) => { plug = r; });
+      const early = await open(phone, (p) => p.route('**/api/events', async (r) => { await late; await r.continue(); }));
+      const list = phone ? '#day' : '#tree';
+      await early.waitForFunction(([s, t]) => document.querySelector(s).textContent.includes(t), [list, phone ? 'Rien de prévu' : 'Idées']);
+      const told = phone ? 'Rendre le livre' : 'Venue tôt';
+      fs.writeFileSync(path.join(vaultDir, `${phone ? 'Tâches' : told}.md`), phone ? `- [ ] ${told} 📅 ${today}\n` : `# ${told}\n`);
+      for (let i = 0; i < 200 && !srv.vault.notes.has(phone ? 'Tâches' : told); i++) await wait(50);
+      assert.ok(!(await early.textContent(list)).includes(told), 'annoncé avant que la page écoute');
+      plug();
+      await early.waitForFunction(([s, t]) => document.querySelector(s).textContent.includes(t), [list, told]);
+      await early.context().close();
+
       const page = await open(phone);
       await V.go(page);
       await V.total(page, '100');
@@ -147,6 +163,8 @@ function relay() {
 
       // ---------- à l'écran pendant un second redémarrage : relu sans rien toucher, puis un vrai événement ----------
       const pick = `[data-ac-pick="b:${who}1"]`; // le choix d'une catégorie, ouvert : la relecture ne le ferme pas
+      if (phone) await page.evaluate(() => { ac.show = 'add'; acDraw(); }); // au doigt, ce choix est dans le filtre « À ajouter »
+      else await page.hover(`[data-k="b:${who}1"]`);
       await page.click(`[data-ac-cat="b:${who}1"]`);
       await page.waitForSelector(pick);
       await down();
@@ -159,6 +177,7 @@ function relay() {
       assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.acPick), `b:${who}1`, 'le choix ouvert reste');
       await page.selectOption(pick, 'Loisirs');
       await page.waitForFunction((k) => document.querySelector(`[data-ac-cat="b:${k}1"]`)?.innerText === 'Loisirs' && document.querySelector(`[data-k="b:${k}3"]`), who); // choisi, puis la liste à jour
+      if (phone) await page.evaluate(() => { ac.show = 'all'; acDraw(); });
       db.expenses.push(expense('e4', 'Thé', 4));
       await fetch(`http://localhost:${srv.port}/api/spending/rescan`, { method: 'POST', headers: { 'X-Cortex': '1' } }).then((r) => r.ok || srv.spending.rescan());
       srv.money.onChange(); // l'événement `spending`, tel que le serveur l'envoie
@@ -169,6 +188,10 @@ function relay() {
       srv.server.closeAllConnections();
       await wait(300);
       await V.total(page, '111');
+      // « Ajouter » d'une ligne : avec le filtre « À ajouter »
+      await page.click('#acPlus');
+      await page.locator('#frameMenu [role=menuitem], #acMoreList .act').filter({ hasText: 'Filtrer' }).click();
+      if (phone) await page.selectOption('#acFilters [data-ac-f=show]', 'add'); else await page.click('#spendTabs [data-sp-tab=add]');
       const adds = page.locator(V.add);
       const n = await adds.count();
       assert.ok(n >= 2, 'deux opérations simples');

@@ -1,7 +1,7 @@
 // Cortex sur téléphone : l'écran « Mails » (docs/refonte/DESIGN.md, routes : docs/refonte/API.md). La liste (GET
 // /api/mails : ce que Cortex a déjà lu), un mail en page, archiver avec 5 s pour annuler, la corbeille confirmée, en
 // faire une tâche, demander à l'assistant. La réponse est dans reply.js. Le texte d'un mail est celui d'un tiers : esc,
-// ou CortexMail (public/mail-view.js). Une pièce jointe se lit sur le PC.
+// ou CortexMail (public/mail-view.js). Une pièce jointe se lit au toucher : son texte seul.
 'use strict';
 const mailsEl = $('#mails');
 const mlist = $('#mlist');
@@ -11,7 +11,7 @@ const moreMail = $('#moreMail');
 const boxBox = $('#boxBox');
 const MI = window.CortexIcons.icon;
 const WAIT = 5000; // le temps d'annuler
-const ml = { items: [], boxes: [], next: null, box: '', seq: 0, more: false, error: '', loaded: false, at: null };
+const ml = { items: [], boxes: [], next: null, box: '', seq: 0, more: false, error: '', loaded: false, at: null, undone: [] }; // undone : archivés ou jetés, mais la boîte a refusé quand cette page n'était plus là
 const mailHidden = new Set(); // archivés ou jetés d'ici : partis de la liste, avant même la réponse de la boîte
 const cur = { id: null, n: null, row: null, seq: 0 }; // le mail ouvert
 
@@ -38,7 +38,7 @@ async function mailPost(url, body, opts) {
 
 // ---------- la liste ----------
 const mailSay = (title, text, more = '', bad = true) => `<div class="c-say${bad ? ' bad' : ''}">${MI('warn')}<div class="c-grow"><b>${esc(title)}</b> ${esc(text)}${more}</div></div>`;
-const mailVoid = (title, text) => `<div class="c-void"><b>${esc(title)}</b><p>${esc(text)}</p></div>`;
+const mailVoid = (title, text, btn = '') => `<div class="c-void"><b>${esc(title)}</b><p>${esc(text)}</p>${btn}</div>`;
 const SKELETON = `<div class="c-page" aria-label="Chargement…">${'<div class="c-ln"><span class="w"></span><span class="t"><i class="c-sk"></i><i class="c-sk"></i></span></div>'.repeat(7)}</div>`;
 function mailRow(it) {
   const { text } = mailWhen(it.date);
@@ -49,16 +49,16 @@ function mailRows(items) {
   let group = '';
   return items.map((it) => { const g = mailWhen(it.date).group; const head = g === group ? '' : `<span class="c-sec">${g}</span>`; group = g; return head + mailRow(it); }).join('');
 }
-function boxTrouble(b) {
-  if (!b.error) return '';
-  if (/reconnect|expir|mot de passe/i.test(b.error)) return mailSay(`${b.label} demande de te reconnecter.`, 'Fais-le sur ton PC, dans Réglages.');
-  return mailSay(`${b.label} ne se met plus à jour.`, `${b.error} Si ça dure, regarde sur ton PC, dans Réglages.`);
+// une boîte à réparer : les mots et le bouton d'Aujourd'hui (needs, public/m/day.js) ; une panne qui passe seule ne se dit pas
+function boxTroubles(boxes) {
+  return [...new Set(boxes.map((b) => needs.about('account:' + b.id)).filter(Boolean))].map((n) => mailSay(`${n.say}.`, n.why, ' ' + window.CortexHealth.button(n))).join('');
 }
+const undoneRow = (u) => mailSay(`${u.op === 'trash' ? 'Pas mis à la corbeille' : 'Pas archivé'} : « ${u.subject} ».`, u.why, ` <button type="button" class="c-b" data-mtidy="${esc(u.id)}">Réessayer</button> <button type="button" class="c-b text" data-mseen="${esc(u.id)}">Fermer</button>`);
 function drawMails() {
   const had = document.activeElement?.dataset?.mid;
   const items = ml.items.filter((x) => !mailHidden.has(x.id));
   $('#msay').innerHTML = (ml.error ? mailSay('Les mails ne se chargent pas.', ml.error, ' <button type="button" class="c-b" data-mretry>Réessayer</button>') : '')
-    + ml.boxes.filter((b) => !ml.box || b.id === ml.box).map(boxTrouble).join('');
+    + ml.undone.map(undoneRow).join('') + boxTroubles(ml.boxes.filter((b) => !ml.box || b.id === ml.box));
   const kept = keptReplies();
   let html = '';
   if (kept.length) html += '<span class="c-sec">Réponses gardées</span>' + kept.map((r) => `<button type="button" class="c-ln ml kept" data-kept="${esc(r.key)}"><span class="w">${MI('pen')}</span><span class="t"><b><span class="c-cut">${esc(r.fwd ? 'Transfert' : 'À ' + r.name)}</span></b><span class="c-cut">${esc(r.title)}</span><small class="c-cut">${esc(r.body.slice(0, 160))}</small></span></button>`).join('');
@@ -66,7 +66,7 @@ function drawMails() {
   if (html) html = `<div class="c-page">${html}</div>`;
   if (!items.length && !ml.error) {
     if (!ml.loaded) html = SKELETON;
-    else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Branche Gmail, Outlook ou iCloud depuis ton PC, dans Réglages. Tes mails arriveront ici.');
+    else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Branche Gmail ou Outlook : tes mails arrivent ici.', '<button type="button" class="c-b main" data-full>Brancher une boîte</button>');
     else if (!$('#msay').innerHTML) html += ml.boxes.some((b) => b.syncing) ? mailVoid('Cortex lit ta boîte', 'Les premiers mails arrivent dans un instant.') : mailVoid('Rien dans ta boîte de réception', 'Un mail archivé se retrouve par la loupe.');
   }
   if (ml.next && items.length) html += `<div class="mnext">${ml.more ? '<span class="c-spin"></span>' : '<button type="button" class="c-b" data-mnext>Voir la suite</button>'}</div>`;
@@ -81,6 +81,7 @@ function drawMails() {
 const mailButtons = () => [...mlist.querySelectorAll('.ml')];
 // quiet : relue derrière l'écran (un mail arrivé) ; la suite déjà chargée reste
 async function loadMails() {
+  needs.fresh(60e3); // ce qui en sort redessine l'écran (changed, public/m/day.js)
   const seq = ++ml.seq;
   let r;
   try { r = await getJson('/api/mails?limit=50' + (ml.box ? '&box=' + encodeURIComponent(ml.box) : '')); } catch (e) {
@@ -94,7 +95,8 @@ async function loadMails() {
   const ids = new Set(r.items.map((x) => x.id));
   const older = r.next && last ? ml.items.filter((x) => !ids.has(x.id) && new Date(x.date) <= new Date(last.date)) : [];
   if (!older.length || !ml.next) ml.next = r.next;
-  Object.assign(ml, { items: [...r.items, ...older], boxes: r.boxes, error: '', loaded: true, more: false });
+  Object.assign(ml, { items: [...r.items, ...older], boxes: r.boxes, undone: r.undone || [], error: '', loaded: true, more: false });
+  for (const u of ml.undone) mailHidden.delete(u.id); // refusé après coup : de nouveau dans la liste
   drawMails();
   moreMails();
 }
@@ -123,11 +125,14 @@ registerScreen('mails', {
 });
 mailsEl.addEventListener('scroll', () => moreMails(), { passive: true });
 mailsEl.addEventListener('click', (e) => {
+  if (needs.click(e)) return;
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.mid) openMail(b.dataset.mid, ml.items.find((x) => x.id === b.dataset.mid));
   else if (b.dataset.kept) openKept(b.dataset.kept);
+  else if ('full' in b.dataset) openFull();
   else if ('mretry' in b.dataset) loadMails();
+  else if (b.dataset.mseen) { undoneSeen(b.dataset.mseen); drawMails(); $('#title').focus({ preventScroll: true }); } else if (b.dataset.mtidy) { const u = undoneSeen(b.dataset.mtidy); hideMail(u.id); tidyNow(u.id, u.op, u.subject); mundoSay(`<b>${u.op === 'trash' ? 'Mis à la corbeille' : 'Mail archivé'}.</b> ${esc(u.subject)}`, { ms: 4000 }); }
   else if ('mnext' in b.dataset) moreMails(true);
 });
 // un seul arrêt de tabulation ; les flèches passent d'un mail à l'autre
@@ -188,10 +193,14 @@ async function readMail() {
   CortexMail.wire(mailIn, n.content);
   drawMailBar();
 }
-// ses pièces jointes, par leur nom : elles se lisent sur le PC
+// ses pièces jointes : celles que Cortex sait lire s'ouvrent, les autres (photo, archive) sont nommées
+const fileHtml = (a, n) => {
+  const text = `${MI('clip')}<span class="grow"><b>${esc(a.name)}</b><small>${esc(CortexMail.attLine(a))}</small></span>`;
+  return CortexMail.canReadAtt(a) ? `<li><button type="button" data-att="${n}" aria-haspopup="dialog">${text}${MI('right')}</button></li>` : `<li>${text}</li>`;
+};
 function mailHtml(n) {
   const att = n.mail?.att || [];
-  return `<article class="mv mv-phone">${CortexMail.head(n.mail, n.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes, à ouvrir sur le PC">${att.map((a) => `<li>${MI('clip')}${esc(a.name)}</li>`).join('')}</ul>` : ''}${CortexMail.body(n.content, { subject: n.mail?.subject })}</article>`;
+  return `<article class="mv mv-phone">${CortexMail.head(n.mail, n.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes">${att.map(fileHtml).join('')}</ul>` : ''}${CortexMail.body(n.content, { subject: n.mail?.subject })}</article>`;
 }
 // ce que sa boîte permet : une boîte en lecture seule n'a ni « Répondre » ni « Archiver »
 const curBox = () => boxOf(cur.row?.box) || ml.boxes.find((b) => b.label === cur.n?.mail?.account);
@@ -206,7 +215,13 @@ function drawMailBar() {
 }
 const curName = () => whoOf(cur.n?.mail?.from || cur.row?.from);
 $('#mailBack').addEventListener('click', closeMail);
-mailIn.addEventListener('click', (e) => { if (e.target.closest('[data-mread]')) readMail(); });
+mailIn.addEventListener('click', (e) => {
+  if (e.target.closest('[data-mread]')) readMail();
+  const file = e.target.closest('[data-att]');
+  if (!file || !attBox.hidden) return;
+  file.focus({ preventScroll: true }); // Safari ne le donne pas au toucher : Retour y revient
+  openAtt(cur.id, Number(file.dataset.att), cur.n.mail.att[file.dataset.att]);
+});
 $('#mReply').addEventListener('click', () => openReply(cur.id, { name: curName(), title: $('#mailTitle').textContent }));
 $('#mArchive').addEventListener('click', () => { const { id } = cur; const title = $('#mailTitle').textContent; closeMail(); tidyLater(id, 'archive', title); });
 $('#mTask').addEventListener('click', () => addOpen({ text: $('#mailTitle').textContent, kind: 'task', mail: cur.id }));
@@ -219,6 +234,52 @@ $('#mAsk').addEventListener('click', () => {
   aboutMail(x);
   q.focus();
 });
+
+// ---------- une pièce jointe ----------
+// Demandée à la boîte au toucher seulement (POST /api/mail/attachment/read, la route du PC) : son texte, jamais le
+// fichier. Gardée en mémoire tant que la page est ouverte, jamais dans le téléphone ni dans les notes.
+const attBox = $('#attBox');
+const attText = $('#attText');
+const attSays = $('#attSay');
+const attKept = new Map(); // mail|rang -> ce que le serveur a lu
+const attNow = { seq: 0, id: null, n: 0 };
+function closeAtt() { attNow.seq++; closePanel('att', attBox); attText.textContent = attSays.innerHTML = ''; }
+function openAtt(id, n, a) {
+  Object.assign(attNow, { id, n });
+  $('#attTitle').textContent = a.name;
+  openPanel('att', attBox, closeAtt);
+  attBox.querySelector('.scr').scrollTop = 0;
+  readAtt();
+}
+// « --- page 2 --- » d'un PDF (lib/docs.js) : « Page 2 », rien quand il n'a qu'une page ou qu'il est scanné
+function pagesText(r) {
+  const text = String(r.text || '');
+  if (CortexMail.attExt(r) !== '.pdf') return text;
+  const bare = text.replace(/^--- page \d+ ---$/gm, '').trim();
+  return bare && /^--- page 2 ---$/m.test(text) ? text.replace(/^--- page (\d+) ---$/gm, 'Page $1') : bare;
+}
+async function readAtt() {
+  const seq = ++attNow.seq;
+  const key = `${attNow.id}|${attNow.n}`;
+  let r = attKept.get(key);
+  attText.hidden = true;
+  if (!r) {
+    attSays.innerHTML = '<div class="mwait" aria-busy="true" aria-label="Lecture…"><i class="c-sk"></i><i class="c-sk"></i><i class="c-sk"></i></div>';
+    try { r = await post('/api/mail/attachment/read', { id: attNow.id, n: attNow.n }); } catch (e) {
+      if (seq !== attNow.seq || e.name === 'AbortError') return;
+      attSays.innerHTML = mailSay('Cette pièce ne se lit pas.', said(e).message, ' <button type="button" class="c-b" data-attretry>Réessayer</button>');
+      return;
+    }
+    attKept.set(key, r);
+    if (attKept.size > 20) attKept.delete(attKept.keys().next().value);
+    if (seq !== attNow.seq) return; // fermée, ou une autre ouverte depuis
+  }
+  attText.textContent = pagesText(r);
+  attText.hidden = !attText.textContent;
+  attSays.innerHTML = [r.note, r.truncated && 'Le texte est long : voici son début.'].filter(Boolean).map((t) => `<p class="dnote">${esc(t)}</p>`).join('');
+}
+$('#attBack').addEventListener('click', closeAtt);
+attSays.addEventListener('click', (e) => { if (e.target.closest('[data-attretry]')) readAtt(); });
 
 // ---------- ⋯ ----------
 const closeMoreMail = () => closePanel('moreMail', moreMail);
@@ -280,17 +341,27 @@ function later(id, { html, back, go }) {
   waiting.set(id, { go: run, back, timer: setTimeout(run, WAIT) });
   mundoSay(html, { id });
 }
+// dit à l'écran : le serveur ne le redira pas à la prochaine ouverture
+function undoneSeen(id) {
+  const u = ml.undone.find((x) => x.id === id);
+  ml.undone = ml.undone.filter((x) => x !== u);
+  post('/api/mail/tidy/seen', { id }, { keepalive: true }).catch(() => {});
+  return u;
+}
+// la demande arrive même si la page est quittée juste après ; une boîte occupée : le serveur le fait dès qu'elle est libre
+async function tidyNow(id, op, title) {
+  try { await mailPost('/api/mail/tidy', { id, op }, { keepalive: true }); } catch (e) {
+    if (e.data?.gone) return; // plus dans la boîte : la ligne reste partie
+    undoneSeen(id);
+    mailHidden.delete(id);
+    drawMails();
+    mundoSay(`<b>${op === 'trash' ? 'Pas mis à la corbeille' : 'Pas archivé'}.</b> ${esc(said(e).message)} « ${esc(title)} » est revenu dans la liste.`, { bad: true });
+  }
+}
 function tidyLater(id, op, title) {
   if (waiting.has(id)) return;
   hideMail(id);
-  const go = async (opts) => {
-    try { await mailPost('/api/mail/tidy', { id, op }, opts); } catch (e) {
-      if (e.data?.gone) return; // plus dans la boîte : la ligne reste partie
-      mailHidden.delete(id);
-      drawMails();
-      mundoSay(`<b>${op === 'trash' ? 'Pas mis à la corbeille' : 'Pas archivé'}.</b> ${esc(said(e).message)} « ${esc(title)} » est revenu dans la liste.`, { bad: true });
-    }
-  };
+  const go = () => tidyNow(id, op, title);
   if (op === 'trash') { mundoSay(`<b>Mis à la corbeille.</b> ${esc(title)}`, { ms: 4000 }); go(); return; }
   later(id, { html: `<b>Mail archivé.</b> ${esc(title)}`, go, back: () => { mailHidden.delete(id); ml.at = id; drawMails(); } });
 }

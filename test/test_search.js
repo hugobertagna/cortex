@@ -105,10 +105,9 @@ assert.deepStrictEqual(ids('kangourou'), ['Projets/Appli mobile']);
   assert.strictEqual(ph[0], 'Cours/Physique');
   assert.ok(ph.indexOf('Cours/Chapitre 1 de physique') > 0 && ph.indexOf('Cours/Chapitre 1 de physique') < 12, String(ph.indexOf('Cours/Chapitre 1 de physique')));
 
-  // the assistant searches the same way (both engines: lib/ai.js here, mcp.js calls the same vault.search)
+  // the assistant has its own ranking (lib/ask-search.js, test_ask_search), with the same source first
   assistant = require(require('./env').args[0] + '/lib/ai').runTool(b, 'search_notes', { query: 'test' }).then((r) => {
     const got = (Array.isArray(r) ? r : JSON.parse(r)).map((x) => x.id);
-    assert.deepStrictEqual(got, search(b, 'test', { limit: 15 }).map((x) => x.id));
     assert.ok(got.slice(0, 2).includes(wanted) && got[2] === 'Projets/Plan de test', got.slice(0, 3).join(' | '));
   });
 

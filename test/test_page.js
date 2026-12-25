@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn, openAccForm -- dans page.evaluate, côté page */
+/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn, openAccForm, cortexNeeds -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -59,6 +59,8 @@ const until = async (fn, what, ms = 5000) => {
   const { startServer } = require(repo + '/server');
   const srv = await startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
   const origin = `http://127.0.0.1:${srv.port}`;
+  // no public holiday: on 1 January or 25 December the sentence of the home page would begin by naming it
+  assert.strictEqual((await fetch(origin + '/api/school', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: '{"holidays":"none"}' })).status, 200);
   const errors = [];
   const away = [];
   // every page of the test: errors collected, and nothing but the test server reached (the rest is refused)
@@ -79,7 +81,7 @@ const until = async (fn, what, ms = 5000) => {
     // ---------- the page of the PC ----------
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 } });
     await watch(ctx);
-    await ctx.addInitScript(() => { try { if (!localStorage.getItem('cortex.graph3d')) localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } }); // the map in 2D
+    await ctx.addInitScript(() => { try { if (!localStorage.getItem('cortex.graph3d')) { localStorage.setItem('cortex.graph3d', 'false'); localStorage.setItem('cortex.extras', '{"since":0,"map":true,"term":true}'); } } catch { /* */ } }); // the map in 2D, on a PC where Cortex has served (a first time: test_extras)
     const page = await ctx.newPage();
     page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(20000); // a whole load is slow when other suites run on the same PC
     const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return Boolean(e && !e.classList.contains('hidden') && !e.hidden && e.getClientRects().length > 0); }, sel);
@@ -163,18 +165,18 @@ const until = async (fn, what, ms = 5000) => {
     await page.evaluate(() => { learnSt = { ...learnSt, running: false, ask: [{ name: 'v', label: 'Cours', docs: 3 }] }; renderLearn(); });
     // one band at most: an account in trouble first, then the folders
     step = 'comptes en panne';
-    const trouble = (ids, n) => page.evaluate(([l, k]) => window.Dashboard.health(l.map((id) => ({ id, key: id + k, label: 'Compte ' + id, text: 'ne se met plus à jour', action: 'sync' }))), [ids, n]);
+    const trouble = (ids, n) => page.evaluate(([l, k]) => cortexNeeds.set(!l.length ? [] : [{ id: 'account:' + l[0], items: l.map((id) => 'account:' + id), ids: l, keys: Object.fromEntries(l.map((id) => [id, id + k])), say: l.length > 1 ? `${l.length} comptes ne se mettent plus à jour` : `« Compte ${l[0]} » ne se met plus à jour`, why: '', act: 'sync', button: 'Réessayer', again: false }]), [ids, n]);
     const bands = () => page.$$eval('#dashBands > *', (l) => l.filter((x) => x.getClientRects().length).map((x) => x.id));
     assert.deepStrictEqual(await bands(), ['dashLearnBand']);
     await trouble(['a', 'b', 'c'], 1);
     assert.deepStrictEqual(await bands(), ['dashHealth'], 'une seule bande, la panne d\'abord');
-    assert.deepStrictEqual(await page.$$eval('#dashHealth .dh-row', (r) => r.map((x) => x.textContent.trim())), ['3 comptes ne se mettent plus à jourMails et agendas'], 'une seule ligne');
-    await page.click('#dashHealth [data-dh="hide"]');
+    assert.deepStrictEqual(await page.$$eval('#dashHealth .need', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim())), ['3 comptes ne se mettent plus à jour. Réessayer'], 'une seule ligne');
+    await page.click('#dashHealth [data-need-hide]');
     assert.deepStrictEqual(await bands(), ['dashLearnBand'], 'masquée : la suivante prend sa place');
     assert.deepStrictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cortexHealthHidden'))), { a: 'a1', b: 'b1', c: 'c1' });
     await trouble(['a'], 2);
-    assert.strictEqual(await page.$$eval('#dashHealth .dh-go', (r) => r.length), 1, 'un compte : son nom et le bouton qui répare');
-    await page.evaluate(() => { window.Dashboard.health([]); localStorage.removeItem('cortexHealthHidden'); });
+    assert.strictEqual(await page.$$eval('#dashHealth .c-b', (r) => r.length), 1, 'un compte : son nom et le bouton qui répare');
+    await page.evaluate(() => { cortexNeeds.set([]); localStorage.removeItem('cortexHealthHidden'); });
     step = 'apprendre de tes dossiers';
     await page.click('#dashLearnOpen');
     await until(() => shown('#dashLearnModal'), 'la fenêtre des dossiers');
@@ -199,15 +201,22 @@ const until = async (fn, what, ms = 5000) => {
     assert.deepStrictEqual([await page.textContent('#dashRingDone'), await page.textContent('#dashRingTotal')], ['0', '16'], '15 en retard et une pour aujourd\'hui');
     let release;
     const held = new Promise((r) => { release = r; });
-    await page.route('**/api/tasks/toggle', async (r) => { await held; return r.fallback(); });
+    const toggles = [];
+    await page.route('**/api/tasks/toggle', async (r) => { const out = await r.fetch(); toggles.push([r.request().postDataJSON().done, out.status()]); await held; return r.fulfill({ response: out }); });
+    await page.route('**/api/dashboard*', async (r) => { await held; return r.fallback(); });
     await page.click('#dashTasks .trow:has-text("Appeler mamie") .tcheck');
     await until(() => page.evaluate(() => document.querySelector('#dashRingDone').textContent === '1'), 'l\'anneau avance');
     const mamie = await page.evaluate(() => [...document.querySelectorAll('.trow')].filter((r) => r.textContent.includes('Appeler mamie')).map((r) => r.classList.contains('done') && r.querySelector('.tcheck').checked));
     assert.ok(mamie.length === 2 && mamie.every(Boolean), 'cochée partout (journée et liste) : ' + mamie);
-    const answered = page.waitForResponse((r) => r.url().includes('/api/tasks/toggle'));
+    // décochée puis recochée, l'une dans la journée, l'autre dans la liste, avant la première réponse : chaque geste compte
+    await until(() => toggles.length === 1, 'la première coche partie');
+    await page.click('#dashDay .trow:has-text("Appeler mamie") .tcheck');
+    await page.click('#dashTasks .trow:has-text("Appeler mamie") .tcheck');
     release();
-    await answered;
+    await until(() => toggles.length === 3, 'les trois gestes partis');
+    assert.deepStrictEqual(toggles, [[true, 200], [false, 200], [true, 200]], 'aucun geste refusé');
     await page.unroute('**/api/tasks/toggle');
+    await page.unroute('**/api/dashboard*');
     const tasksMd = () => fs.readFileSync(path.join(vaultDir, 'Tâches.md'), 'utf8');
     await until(() => tasksMd().includes('- [x] Appeler mamie'), 'la case écrite dans la note');
     await page.reload({ waitUntil: 'load' });

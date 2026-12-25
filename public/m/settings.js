@@ -30,8 +30,11 @@ function moreShow() {
   drawTheme();
   $('#speak').checked = state.speak;
   autoSortShow($('#moreAuto'), { report: false });
+  window.CortexAutoAdd.mount($('#moreAutoAdd'), autoSortHost);
+  window.CortexTricountPart.mount($('#moreTriPart'), autoSortHost);
+  if ($('#moreMoney').firstChild) window.CortexAssistantMoney.load(); else window.CortexAssistantMoney.mount($('#moreMoney'), autoSortHost);
   for (const s of ['#lockBtn', '#hubSwitch']) unsure($(s));
-  getJson('/api/health').then((r) => line('#healthLine', window.CortexHealth.summary(r.items), r.items.some((i) => i.level === 'bad'))).catch(() => {});
+  getJson('/api/health').then((r) => line('#healthLine', window.CortexHealth.summary(r.items, r.needs), r.needs.length > 0)).catch(() => {});
   getJson('/api/sources').then((r) => {
     const sum = (k) => r.accounts.reduce((n, a) => n + (a[k] || 0), 0);
     line('#seeingLine', [count(sum('mails'), 'mail', 'mails'), count(r.notes, 'note', 'notes'), count(r.accounts.filter((a) => a.events != null).length, 'agenda', 'agendas')].filter(Boolean).join(', ') || 'Notes, mails, agendas');
@@ -147,8 +150,14 @@ async function setPush(on) {
   await post('/api/push/subscribe', { subscription: s.toJSON(), label: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'navigateur' });
   await post('/api/push/test', {}).catch(() => {});
 }
+// brancher quelque chose : la page complète, sur ses comptes (ou l'argent)
+function openFull(rub = 'comptes') {
+  try { sessionStorage.setItem('cortexFull', '1'); } catch { /* navigation privée */ }
+  location.href = '/#' + rub;
+}
+$('#moneyWire').addEventListener('click', () => openFull('argent'));
 $('#seenBody').addEventListener('click', async (e) => {
-  if (e.target.closest('[data-accounts]')) { try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ } location.href = '/#comptes'; return; }
+  if (e.target.closest('[data-accounts]')) { openFull(); return; }
   const b = e.target.closest('button[data-mail], button[data-keep]');
   if (!b) return;
   b.disabled = true;
@@ -172,15 +181,16 @@ fetch('/hub/me').then((r) => (r.status === 200 ? r.json() : null)).then((me) => 
 $('#seenClose').addEventListener('click', seenClose);
 
 // ---------- le carnet de santé (GET /api/health, lib/health.js, public/health-view.js) : ce qui marche, ce qui est
-// à réparer ; ouvert aussi par la notification « Cortex a besoin de toi » (/m.html#sante). Un compte se répare sur la
-// page complète (comme « Ajouter ou reconnecter un compte ») ; « Réessayer » relance sa synchro d'ici.
+// à réparer ; ouvert aussi par la notification « Cortex a besoin de toi » (/m.html#sante). Les boutons font le
+// même geste que ceux d'Aujourd'hui (needs, public/m/day.js).
 const healthBox = $('#healthBox');
 async function healthShow() {
   $('#healthList').innerHTML = '<p class="health-empty">Chargement…</p>';
   try {
     const r = await getJson('/api/health');
-    $('#healthSum').textContent = window.CortexHealth.summary(r.items);
-    $('#healthList').innerHTML = window.CortexHealth.html(r.items);
+    needs.set(r.needs); // public/m/day.js
+    $('#healthSum').textContent = window.CortexHealth.summary(r.items, r.needs);
+    $('#healthList').innerHTML = window.CortexHealth.html(r.items, Date.now(), { skip: ['claude'] });
   } catch (e) { $('#healthSum').textContent = ''; $('#healthList').innerHTML = `<p class="health-empty">${esc(e.message)}</p>`; }
 }
 function healthOpen() { openPanel('health', healthBox, healthClose); healthShow(); }
@@ -197,22 +207,15 @@ healthBox.addEventListener('click', async (e) => {
     try { toast(window.CortexHealth.tidied(await post('/api/health/tidy', {})), 4000); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
     return;
   }
-  if (act === 'bank') return bankOpen();
-  if (act === 'claude') return toast('Reconnecte Claude depuis ton PC (panneau de l\'assistant).', 4000);
-  if (act === 'sync') {
-    b.disabled = true;
-    try { await post('/api/accounts/sync', { id: b.dataset.id.replace(/^account:/, '') }); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
-    return;
-  }
-  try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ }
-  location.href = '/#comptes';
+  await needs.repair(act, b.dataset.id, b);
+  if (['sync', 'retry'].includes(act) && !healthBox.hidden) healthShow();
 });
-// l'adresse d'une notification : #sante, ou #jour (server.js). La page déjà ouverte la reçoit sans se recharger (hashchange)
+// l'adresse d'une notification : #sante, #jour ou #argent (server.js). La page déjà ouverte la reçoit sans se recharger (hashchange)
 function goHash() {
   const to = location.hash;
-  if (to !== '#sante' && to !== '#jour') return;
+  if (!['#sante', '#jour', '#argent'].includes(to)) return;
   history.replaceState(history.state, '', location.pathname + location.search);
-  if (to === '#sante') healthOpen(); else goScreen('day');
+  if (to === '#sante') healthOpen(); else goScreen(to === '#argent' ? 'account' : 'day');
 }
 window.addEventListener('hashchange', goHash);
 

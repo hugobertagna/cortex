@@ -27,8 +27,9 @@ export function backTo(search) {
   const out = new URLSearchParams();
   if (a && ID.test(a)) out.set('web', a);
   if (c && ID.test(c)) out.set('c', c);
+  if (out.has('web') && p.get('v') === '1') out.set('vocal', '1'); // parti du mode vocal : il reprend
   const s = out.toString();
-  return '/m.html' + (s ? '?' + s : '');
+  return (p.get('pc') === '1' ? '/' : '/m.html') + (s ? '?' + s : '');
 }
 
 // un doigt qui glisse fait défiler la page (comme deux doigts dans noVNC) : le geste « drag » devient « twodrag »,

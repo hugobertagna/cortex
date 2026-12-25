@@ -2,11 +2,17 @@
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
 // ---------------- global shortcuts & buttons ----------------
-async function openDaily() { const { id } = await api('/api/daily', { method: 'POST' }); await loadNotes(); openNote(id, { pin: true }); }
+async function openDaily() {
+  let id;
+  try { ({ id } = await api('/api/daily', { method: 'POST' })); } catch (e) { return toastError(e, openDaily); }
+  await loadNotes();
+  openNote(id, { pin: true });
+}
 $('#btnSwitcher').addEventListener('click', () => openSwitcher());
 $('#btnNew').addEventListener('click', () => openNewModal());
 $('#btnDaily').addEventListener('click', openDaily);
-$('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? openGraph() : $('#gClose').click()));
+const showMap = (go) => ($('#graphView').classList.contains('hidden') ? go() : $('#gClose').click());
+$('#btnGraph').addEventListener('click', () => showMap(() => useExtra('map', openGraph))); // le menu de l'application
 $('#emptyView').addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]')?.dataset.action;
   if (a === 'weekly') openWeekly();
@@ -18,7 +24,7 @@ function setPanel(on) {
   if (on && state.current && store.get('rpTab', 'links') === 'links') renderLocalGraph();
 }
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); toggleTerminal(); return; }
+  if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); if (state.terminal !== false) extraKey('term', toggleTerminal); return; }
   if (e.target.closest && e.target.closest('#termHost')) return; // the terminal keeps its own keys (Ctrl+L, Ctrl+R, Esc...)
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') { e.preventDefault(); goScreen('add'); return; } // a browser keeps Ctrl+N and Ctrl+Maj+N
   if (!e.ctrlKey && !e.metaKey) {
@@ -32,7 +38,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   const map = {
-    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => $('#btnGraph').click(), j: openDaily,
+    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => extraKey('map', () => showMap(openGraph)), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => togglePanel('links'),
     ',': () => openPrefs(),
@@ -58,11 +64,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDef
 function goHome() {
   if (location.hash.replace(/^#\/?/, '')) { history.pushState(null, '', '#/'); route(); } else showHome();
 }
-async function route() {
+// first : la fin du démarrage ; un écran déjà choisi pendant qu'il se faisait reste, l'accueil n'en prend pas la place
+async function route({ first = false } = {}) {
   const id = decodeURI(location.hash.replace(/^#\/?/, ''));
   if (id) openNote(id, { push: false });
   else {
     if (!await leaveCurrent()) return;
+    if (first && screenState.name !== 'today' && !state.current) { tabs.active = null; renderTabs(); renderTree(); return; }
     closeDocPreview();
     state.current = null; showHome(); renderTree();
   }
@@ -72,7 +80,7 @@ async function route() {
 function connectEvents() {
   window.CortexLive.connect({ // public/live.js : se rebranche tout seul
     message: onLive,
-    open: (again) => { if (again) readAgain(); else pendingChanged(); },
+    open: (again) => { if (again) { readAgain(); return; } pendingChanged(); readCards().catch(() => {}); }, // une question posée avant a pu préparer une carte
     lost: (yes) => { $('#sbLive').textContent = yes ? 'Cortex se rebranche…' : ''; },
     // rien n'est quitté d'office : ce qui est tapé reste à l'écran. Reconnecté dans un autre onglet, la page repart seule
     signIn: () => { $('#sbLive').innerHTML = 'Ta session est finie. <button type="button" class="c-b" id="sbSignIn">Se reconnecter</button>'; },
@@ -83,8 +91,10 @@ $('#sbLive').addEventListener('click', (e) => { if (e.target.closest('#sbSignIn'
 // d'être tapé reste : les mêmes chemins que les événements, et la note ouverte seulement si son fichier a changé
 function readAgain() {
   spendReload();
+  window.CortexAutoAdd.load();
   moneyEvent();
   bankChanged();
+  siriChanged();
   groupsChanged({ type: 'groups' });
   spendState.batch?.load();
   if (screenState.name === 'pending') waitMany().load();
@@ -92,28 +102,36 @@ function readAgain() {
   loadProfile();
   loadMailCards();
   api('/api/accounts').then(onAccountsEvent, () => {});
+  cortexNeeds.soon();
   window.Dashboard?.changed();
   refreshReminders();
   refreshQueries();
   journalChanged({ school: true });
   loadLearn();
   if (deduceSt.running) loadDeduce();
-  const chat = aiState.chatId; // les cartes de la conversation ; sans onActionsEvent, qui dirait « Mail envoyé » d'une carte partie
-  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); } }, () => {});
+  readCards().catch(() => {}); // sans onActionsEvent, qui dirait « Mail envoyé » d'une carte partie
   if (chatsState.open) renderChats();
   diskChanged(null).catch(() => {}); // coupé de nouveau : relu au prochain branchement
 }
 async function onLive(msg) {
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(msg.type)) pendingChanged(); // « À valider »
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'accounts', 'tasks'].includes(msg.type)) pendingChanged(); // « À valider »
   groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
+  // réparé, ou tombé en panne : le message de l'accueil suit ; Mes Dépenses parle souvent, seulement si sa clé attend
+  if (msg.type === 'bank' || msg.type === 'onedrive' || (msg.type === 'spending' && cortexNeeds.needs().some((n) => n.id === 'money'))) cortexNeeds.soon();
   if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
+  if (msg.type === 'spending' || msg.type === 'bank') window.CortexAssistantMoney.changed();
+  if (msg.type === 'assistant-money') { window.CortexAssistantMoney.event(msg); return; }
   if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
+  if (msg.type === 'auto-add') { window.CortexAutoAdd.load(); return; }
   if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
   if (msg.type === 'profile') { onProfileEvent(msg.suggestions, msg.sorts, msg.sorting); return; }
   if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
+  if (['spending', 'tricount', 'bank-cards', 'bank'].includes(msg.type)) spendState.lots?.changed(); // les lots suivent les listes
   if (msg.type === 'spending') { spendingBlock(); moneyEvent(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
-  if (msg.type === 'tricount') { tricountBlock(); return; } // une carte envoyée ailleurs, un tricount relu
+  if (msg.type === 'tricount') { triChanged(); return; } // une carte envoyée ailleurs, un tricount relu
+  if (msg.type === 'subscriptions') { loadSubs(); return; } // répondu ailleurs : « Récurrentes »
   if (msg.type === 'bank-cards') { bankBlock(); return; } // une opération traitée ailleurs
+  if (msg.type === 'siri') { siriChanged(); return; }
   if (msg.type === 'bank') { bankChanged(); bankBlock(); spendingBlock(); return; } // la banque relue, reliée ou débranchée : les mails suivent
   if (msg.type === 'actions') { onActionsEvent(msg); return; }
   if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
@@ -162,6 +180,13 @@ async function diskChanged(ids) {
   } else refreshCurrentMeta();
 }
 
+// l'adresse ne dit que la panne ; le geste vient de Cortex, et seulement si elle est encore là
+async function repairFrom(id, accounts) {
+  const [needs] = await Promise.all([cortexNeeds.load(), accounts]);
+  const n = needs.find((x) => x.id === id);
+  if (n) cortexNeeds.repair(n.act, n.id); else openHealth();
+}
+
 // ---------------- boot ----------------
 (async function boot() {
   setMode(state.mode);
@@ -174,11 +199,13 @@ async function diskChanged(ids) {
   loadLearn(); // the volumes Cortex may learn from: proposed on the home page (public/app/ai-settings.js)
   state.termToken = info.termToken;
   state.terminal = Boolean(info.terminal);
+  state.tellKnown(); // Réglages, ouvert avant cette réponse, se remplit
   const savedTermH = store.get('termH', '');
   if (savedTermH) $('.main').style.setProperty('--term-h', savedTermH);
   $('#vaultName').textContent = baseName(info.vault);
   $('#vaultBtn').title = info.vault;
   await loadNotes();
+  drawExtras(); // les modèles du dossier de notes sont connus (public/app/extras.js)
   const savedTabs = store.get('tabs', null); // the tabs of last time, for this folder of notes only
   tabs = Tabs.restore(savedTabs?.vault === info.vault ? savedTabs.list : [], (id) => state.byId.has(id));
   tabState.ready = true;
@@ -186,19 +213,28 @@ async function diskChanged(ids) {
   const savedSide = store.get('side', null); // the note that was beside, and its width
   if (store.get('sideW', '')) $('#sideView').style.setProperty('--side-w', store.get('sideW', ''));
   if (savedSide?.vault === info.vault && state.byId.has(savedSide.id)) openSide(savedSide.id);
-  sideView(store.get('view', 'files') === 'journal' ? 'journal' : 'files');
+  if (screenState.name !== 'mails') sideView(store.get('view', 'files') === 'journal' ? 'journal' : 'files');
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
   loadMailCards(); // what the mails held (public/app/pending.js)
   startReminders(); // the notifications of this PC (public/app/reminders.js)
   startUpdates(); // the application only: a new version of Cortex (public/app/updates.js)
-  api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page
+  const accounts = api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
-  const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
-  if (rub) history.replaceState(null, '', location.pathname);
-  route().then(() => { if (rub) openPrefs(rub); });
+  const rub = { '#comptes': 'mail', '#argent': 'money', '#sante': 'health' }[location.hash];
+  const fix = location.hash.startsWith('#reparer=') ? decodeURIComponent(location.hash.slice(9)) : ''; // « Reconnecter », « Changer le mot de passe » touchés sur le téléphone
+  if (rub || fix) history.replaceState(null, '', location.pathname);
+  // back from the server's screen (« C'est fait », public/bureau.js): the assistant goes on where it was
+  const desk = new URLSearchParams(location.search);
+  if (desk.get('web')) history.replaceState(null, '', location.pathname + location.hash);
+  route({ first: true }).then(() => {
+    if (rub) openPrefs(rub);
+    if (fix) repairFrom(fix, accounts);
+    if (desk.get('web')) deskBack(desk.get('web'), desk.get('c'));
+    if (screenState.name !== 'today' || location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // not on the home page: is there anything for « Argent » ?
+  });
   refreshConflicts();
-  setTimeout(readHealth, 4000); // the dot on « Réglages »
-  if (location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // opened on a note: is there anything for « Dépenses » ?
+  moneyLinked.load(); // « Argent » and « Groupes », shown once something is linked (public/app/account.js)
+  readHealth(); // what Cortex asks: the home page, the dot on « Réglages »
 })();

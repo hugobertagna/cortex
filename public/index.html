@@ -19,17 +19,23 @@
   <link rel="stylesheet" href="/css/docs.css">
   <link rel="stylesheet" href="/css/mails.css">
   <link rel="stylesheet" href="/css/assistant.css">
+  <link rel="stylesheet" href="/css/answer.css">
   <link rel="stylesheet" href="/css/prefs.css">
   <link rel="stylesheet" href="/css/spending.css">
+  <link rel="stylesheet" href="/css/direct.css">
   <link rel="stylesheet" href="/css/account.css">
   <link rel="stylesheet" href="/css/bank.css">
+  <link rel="stylesheet" href="/css/siri.css">
   <link rel="stylesheet" href="/css/groups.css">
   <link rel="stylesheet" href="/css/money.css">
+  <link rel="stylesheet" href="/css/tricount.css">
+  <link rel="stylesheet" href="/css/subscriptions.css">
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
   <link rel="stylesheet" href="/note-view.css">
   <link rel="stylesheet" href="/added.css">
+  <link rel="stylesheet" href="/css/welcome.css">
 </head>
 <body>
   <div class="layout" id="layout" data-screen="today" data-main="empty">
@@ -142,22 +148,26 @@
       <div class="stage">
       <!-- Notes ou Mails sans rien d'ouvert (showVoid de public/app/screens.js) -->
       <section id="voidView" class="void-view c-void hidden" aria-live="polite"></section>
-      <!-- Argent (public/app/spending.js, account.js, tricount.js) : le mois, le compte jour par jour (public/spend-account.js) et la
-           carte de l'opération choisie (public/spending-view.js, pile.js) ; les onglets « Dépenses » et « Groupes » à côté -->
+      <!-- Argent (public/app/spending.js, account.js, tricount.js) : ce qui est dépensé ce mois, une question à la fois, et le compte jour
+           par jour (public/spend-account.js) ; la carte (public/spending-view.js, pile.js) ; les onglets « Dépenses » et « Groupes » à côté -->
       <section id="spendView" class="money hidden" aria-labelledby="spendTitle">
        <div id="moAccount" class="sorts ac">
-        <div id="acMonth" class="c-tile ac-month hidden" role="group" aria-label="Le mois"></div>
+        <!-- le seul grand chiffre, puis la question à l'écran (ou l'opération choisie) ; à côté, une seule liste -->
+        <div class="sorts-stage"><div id="acSum"></div><div id="spSay" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spAdded" class="sorts-pile"></div><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div><div id="spPart" class="sorts-say"></div><div id="spAuto" hidden></div></div>
         <div class="c-tile sorts-list">
-          <div class="c-th"><h2 id="spendTitle" tabindex="-1">Mon compte</h2>
-            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><span class="ac-tools">
-            <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></span></div>
-          <div id="acBar" class="ac-bar"><div id="acFilters" class="ac-filters"></div><div id="acRead" class="ac-read"></div></div>
-          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
+          <div class="c-th"><h2 id="spendTitle" class="c-grow" tabindex="-1">Mon compte</h2><button type="button" class="c-b" id="acPlus" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg>Plus</button></div>
+          <div id="acTools" class="ac-bar hidden"><div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><button type="button" class="c-ib" id="acShut" title="Fermer les filtres" aria-label="Fermer les filtres"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><div id="acFilters" class="ac-filters"></div></div>
+          <div id="acRead" class="ac-read"></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spList"></div><div id="spWaits"></div></div>
           <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
-          <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
+          <!-- les abonnements de la banque (public/app/subscriptions.js) et les factures des mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
-        <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
+        <!-- un lot ouvert (public/spend-lots.js), à la place de la liste et de la carte -->
+        <div id="spLot" class="c-tile sb-view sl-view" role="group" aria-labelledby="spLotT">
+          <div class="c-th"><button type="button" class="c-ib" id="spLotBack" title="Retour (Échap)" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="spLotT" tabindex="-1">Un lot</h2></div>
+          <div class="sb-scroll"><div id="spLotIn"></div></div>
+        </div>
         <!-- « Envoyer plusieurs » (public/spend-batch.js), à la place de la liste et de la carte -->
         <div id="spBatch" class="c-tile sb-view" role="group" aria-labelledby="spBatchT">
           <div class="c-th"><button type="button" class="c-ib" id="spBatchBack" title="Une par une" aria-label="Retour aux dépenses, une par une"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="spBatchT" tabindex="-1">Envoyer plusieurs</h2></div>
@@ -191,10 +201,11 @@
           <section class="prefs-page" data-rub="look" aria-labelledby="prefsH-look" hidden>
             <h1 id="prefsH-look" tabindex="-1">Apparence</h1>
             <section class="prefs-sec" id="prefsAppearance" hidden></section>
+            <section class="prefs-sec" id="prefsExtras" hidden></section>
           </section>
           <section class="prefs-page" data-rub="mail" aria-labelledby="prefsH-mail" hidden>
             <h1 id="prefsH-mail" tabindex="-1">Mails et agendas</h1>
-            <p class="prefs-lead">Cortex lit ces comptes et les garde sur ce PC. Il n'envoie et ne change rien sans ton clic.</p>
+            <p class="prefs-lead">Cortex lit ces comptes. Il n'envoie et ne change rien sans que tu le demandes.</p>
             <div id="accList" class="acc-list"></div>
             <div class="c-row c-wrap" id="accActs"><button type="button" class="c-b" id="accAddOpen" aria-expanded="false" aria-controls="accAdd"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Brancher un compte</button><button type="button" class="c-b text" id="accAll">Tout relire</button></div>
             <div class="acc-add" id="accAdd">
@@ -206,7 +217,7 @@
             </div>
             <div id="accFav" class="acc-share acc-fav hidden"></div>
             <div id="accShare" class="acc-share"></div>
-            <details class="acc-privacy"><summary>Où sont gardées mes données ?</summary><p>Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p></details>
+            <details class="acc-privacy"><summary>Où sont gardées mes données ?</summary><p>Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans que tu le demandes. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p></details>
           </section>
           <section class="prefs-page" data-rub="school" aria-labelledby="prefsH-school" hidden>
             <h1 id="prefsH-school" tabindex="-1">École</h1>
@@ -218,10 +229,13 @@
           </section>
           <section class="prefs-page" data-rub="money" aria-labelledby="prefsH-money" hidden>
             <h1 id="prefsH-money" tabindex="-1">Mes Dépenses, Tricount</h1>
-            <p class="prefs-lead">Cortex te propose des dépenses. Aucune ne part sans ton clic sur sa carte.</p>
+            <p class="prefs-lead">Cortex te propose des dépenses. Aucune n'est ajoutée sans ton accord.</p>
             <div id="accSpend" class="acc-share acc-spend"></div>
             <div id="accTricount" class="acc-share acc-spend hidden"></div>
+            <section class="prefs-sec" id="prefsAutoAdd" hidden></section>
+            <section class="prefs-sec" id="prefsTriPart" hidden></section>
             <div id="accBank" hidden></div>
+            <section id="prefsGroups" hidden></section>
           </section>
           <section class="prefs-page" data-rub="folders" aria-labelledby="prefsH-folders" hidden>
             <h1 id="prefsH-folders" tabindex="-1">Dossiers de notes</h1>
@@ -245,8 +259,12 @@
             <h1 id="prefsH-ai" tabindex="-1">Assistant</h1>
             <p class="prefs-lead">Il propose, c'est toi qui valides.</p>
             <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.500-.9-5.4-4.1-8.6-9.5-9.500 5.4-.9 8.6-4.1 9.5-9.500z"/></svg><div class="c-grow"><b>Son compte et ce qu'il peut faire</b><p>Compte Claude ou clé, web, ce qu'il apprend de tes mails et documents, ton profil, la recherche par le sens.</p></div><button type="button" class="c-b" id="prefsAi">Régler</button></div>
+            <section class="prefs-sec" id="prefsAssistantMoney" hidden></section>
             <section class="prefs-sec" id="prefsAutoSort" hidden></section>
-            <section class="prefs-sec" id="prefsOcr" hidden></section>
+            <details class="prefs-rest"><summary>Plus de réglages</summary>
+              <section class="prefs-sec" id="prefsSiri" hidden></section>
+              <section class="prefs-sec" id="prefsOcr" hidden></section>
+            </details>
           </section>
           <section class="prefs-page" data-rub="reminders" aria-labelledby="prefsH-reminders" hidden>
             <h1 id="prefsH-reminders" tabindex="-1">Rappels</h1>
@@ -305,7 +323,7 @@
               <dt><kbd>Ctrl</kbd> <kbd>J</kbd></dt><dd>Journal du jour</dd>
               <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
               <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et plan d'une note</dd>
-              <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
+              <dt data-extra="map"><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd data-extra="map">Carte du cerveau</dd>
               <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>T</kbd></dt><dd>Rouvrir l'onglet fermé</dd>
@@ -315,7 +333,7 @@
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Chercher dans le texte</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>J</kbd></dt><dd>Calendrier du journal</dd>
               <dt><kbd>Ctrl</kbd> <kbd>,</kbd></dt><dd>Réglages</dd>
-              <dt><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd>Terminal</dd>
+              <dt data-extra="term"><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd data-extra="term">Terminal</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>A</kbd></dt><dd>Assistant</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>H</kbd></dt><dd>Historique d'une note</dd>
               <dt><kbd>F1</kbd></dt><dd>Cette aide</dd>
@@ -376,7 +394,7 @@
           <button type="button" data-fmt="callout:note" title="Encadré « note »" aria-label="Encadré note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5V4M6 5h11l-2.5 3.5L17 12H6"/></svg></button>
           <button type="button" data-fmt="callout:warning" title="Encadré « attention »" aria-label="Encadré attention"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 3.5 19h17zM12 10v4M12 16.5h.01"/></svg></button>
           <button type="button" data-fmt="query" title="Liste automatique : un bloc qui montre, à jour, les tâches pas faites, les notes d'un dossier… (voir l'aide du README)">Liste auto</button>
-          <button type="button" id="btnFmtMore" title="Encadrés de sévérité, copier pour HackerOne" aria-label="Plus : encadrés de sévérité, copier pour HackerOne" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
+          <button type="button" id="btnFmtMore" data-extra="reports" title="Encadrés de sévérité, copier pour HackerOne" aria-label="Plus : encadrés de sévérité, copier pour HackerOne" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
         </div>
         <div class="panes" id="panes">
           <div class="editor-wrap">
@@ -441,10 +459,12 @@
             </div>
           </section>
 
-          <!-- une bande au plus (home.css) : une panne, puis un dossier à lire, puis le bilan -->
+          <!-- une bande au plus (home.css) : une panne, puis le tout début, puis un dossier à lire, puis le bilan -->
           <div id="dashBands" class="dash-bands">
-            <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
+            <!-- ce que Cortex demande : une phrase, un bouton, les autres repliées (public/health-view.js, lib/needs.js) -->
             <div id="dashHealth" hidden></div>
+            <!-- la toute première ouverture (public/welcome.js) -->
+            <section id="welcome" class="welcome" aria-label="Pour commencer" hidden></section>
             <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : une ligne, le bloc entier dans #dashLearnModal -->
             <div id="dashLearnBand" class="band" hidden>
               <p id="dashLearnLine"></p>
@@ -512,6 +532,7 @@
                 <h2 id="dashWeekTitle">Les jours suivants</h2>
                 <button type="button" class="c-b text" id="dashToday" hidden>Aujourd'hui</button>
                 <button type="button" class="c-b text" data-action="weekly">Bilan de la semaine</button>
+                <button type="button" class="c-b" id="dashCalOpen" aria-haspopup="dialog">Calendrier</button>
                 <button type="button" class="c-ib" id="dashPrev" title="Six jours avant" aria-label="Six jours avant"></button>
                 <button type="button" class="c-ib" id="dashNext" title="Six jours après" aria-label="Six jours après"></button>
               </div>
@@ -675,6 +696,7 @@
         </div>
         <div id="aiFlow" class="ai-flow">
           <div id="aiLog" class="ai-log" role="log" aria-live="polite" aria-label="Conversation"></div>
+          <div id="aiDirect" hidden></div>
           <div id="aiMore"></div>
           <div id="aiAll" class="ai-all hidden"></div>
           <div id="aiActions"></div>
@@ -768,6 +790,19 @@
       </div>
     </aside>
   </div>
+
+  <!-- le calendrier en grand (public/big-calendar.js), avant la case ＋ qui s'ouvre par-dessus -->
+  <div id="calModal" class="modal acc-modal hidden" data-sticky>
+    <div class="acc-box bc-box" role="dialog" aria-modal="true" aria-labelledby="bcTitle">
+      <div class="c-th"><h2 id="bcTitle" class="bc-title" aria-live="polite"></h2>
+        <button type="button" class="c-b bc-today">Aujourd'hui</button>
+        <button type="button" class="c-ib bc-close" title="Fermer (Échap)" aria-label="Fermer"></button></div>
+      <div class="bc-bad c-say bad" role="status" hidden><span class="c-grow">Une partie de l'agenda ne se charge pas.</span><button type="button" class="c-b bc-again">Réessayer</button></div>
+      <div class="bc-names" aria-hidden="true"><span>lun.</span><span>mar.</span><span>mer.</span><span>jeu.</span><span>ven.</span><span>sam.</span><span>dim.</span></div>
+      <div class="bc-scroll" role="grid" aria-label="Semaines, de haut en bas" tabindex="-1"><div class="bc-all" role="rowgroup"></div></div>
+    </div>
+  </div>
+  <div id="bcDay" class="dash-pop" popover role="dialog" aria-labelledby="bcDayTitle"></div>
 
   <!-- le bouton ＋ : la case unique (public/add-box.js) par-dessus l'écran en cours -->
   <div id="addModal" class="modal hidden">
@@ -895,6 +930,13 @@
       <div class="acc-body"><div id="spendAddBody"></div></div>
     </div>
   </div>
+  <!-- « Ajouter au Tricount » (public/tricount-add.js) -->
+  <div id="triAddModal" class="modal acc-modal hidden">
+    <div class="acc-box ta-box" role="dialog" aria-modal="true" aria-labelledby="triAddTitle">
+      <div class="hist-head"><h3 id="triAddTitle">Ajouter au Tricount</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body"><div id="triAddBody"></div></div>
+    </div>
+  </div>
   <!-- l'accueil : « Apprendre de tes dossiers » entier (public/app/ai-settings.js), ouvert par « Voir » de sa bande -->
   <div id="dashLearnModal" class="modal acc-modal hidden">
     <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashLearnHeading">
@@ -949,6 +991,8 @@
         </div>
         <button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
       <div class="acc-body weekly-body">
+        <!-- le point argent : jamais dans la note (public/app/subscriptions.js) -->
+        <div id="weeklyMoney" class="rb-point" hidden></div>
         <div id="weeklyPreview" class="weekly-preview markdown"></div>
         <div id="weeklyCard" class="psugg weekly-card" hidden>
           <div class="psugg-head"><span>Note · rien n'est enregistré sans toi</span></div>
@@ -979,9 +1023,11 @@
   <script type="module" src="/brain3d.js"></script>
   <script src="/safe-html.js"></script>
   <script src="/errors.js"></script>
+  <script src="/answer.js"></script>
   <script src="/live.js"></script>
   <script src="/icons.js"></script>
   <script src="/task-parse.js"></script>
+  <script src="/props.js"></script>
   <script src="/added.js"></script>
   <script src="/school.js"></script>
   <script src="/flashcards.js"></script>
@@ -992,6 +1038,7 @@
   <script src="/search-view.js"></script>
   <script src="/health-view.js"></script>
   <script src="/bank-view.js"></script>
+  <script src="/siri-view.js"></script>
   <script src="/groups-view.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
@@ -999,16 +1046,29 @@
   <script src="/note-view.js"></script>
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
+  <script src="/welcome.js"></script>
+  <script src="/agenda-days.js"></script>
+  <script src="/big-calendar.js"></script>
   <script src="/pile.js"></script>
   <script src="/bank-card-view.js"></script>
+  <script src="/money-linked.js"></script>
   <script src="/spending-view.js"></script>
   <script src="/spend-account.js"></script>
+  <script src="/send-seen.js"></script>
+  <script src="/desk-link.js"></script>
   <script src="/pending-view.js"></script>
+  <script src="/direct.js"></script>
   <script src="/auto-sort.js"></script>
+  <script src="/auto-add.js"></script>
+  <script src="/assistant-money.js"></script>
+  <script src="/tricount-part.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-batch.js"></script>
+  <script src="/spend-lots.js"></script>
   <script src="/profile-many.js"></script>
   <script src="/spend-add.js"></script>
+  <script src="/tricount-add.js"></script>
+  <script src="/subscriptions-view.js"></script>
   <script src="/money-plan.js"></script>
   <script src="/money-sets.js"></script>
   <script src="/money-view.js"></script>
@@ -1041,12 +1101,14 @@
   <script src="/app/terminal.js"></script>
   <script src="/app/vaults.js"></script>
   <script src="/app/flashcards.js"></script>
+  <script src="/weekly-ask.js"></script>
   <script src="/app/weekly.js"></script>
   <script src="/app/health.js"></script>
   <script src="/app/self-update.js"></script>
   <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
+  <script src="/app/extras.js"></script>
   <script src="/app/reminders.js"></script>
   <script src="/app/updates.js"></script>
   <script src="/app/tray.js"></script>
@@ -1056,8 +1118,10 @@
   <script src="/app/screens.js"></script>
   <script src="/app/spending.js"></script>
   <script src="/app/account.js"></script>
+  <script src="/app/subscriptions.js"></script>
   <script src="/app/tricount.js"></script>
   <script src="/app/bank.js"></script>
+  <script src="/app/siri.js"></script>
   <script src="/app/bank-cards.js"></script>
   <script src="/app/groups.js"></script>
   <script src="/app/money.js"></script>

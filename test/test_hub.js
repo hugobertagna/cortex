@@ -80,6 +80,18 @@ const ask = (port, p, { method = 'GET', headers = {}, body = null } = {}) => new
     s.on('data', (d) => { if (String(d).includes('101')) { s.destroy(); resolve(); } });
   });
   assert.ok(upgraded);
+  // le raccourci de Siri n'a pas de cookie : son adresse porte le nom choisi, et rien d'autre ne passe par là
+  {
+    const siri = (q) => ask(ph, '/api/siri/ask' + q, { method: 'POST', body: '{}', headers: { Authorization: 'Bearer x' } });
+    assert.strictEqual(JSON.parse((await siri('?u=lea')).body).who, 'lea');
+    for (const bad of ['?u=inconnu', '?u=__proto__', '?u=constructor', '?u=', '?u=../lea']) assert.strictEqual((await siri(bad)).status, 401, bad);
+    assert.strictEqual((await siri('')).status, 401, 'personne sur le port du propriétaire : refusé');
+    const own = createHub({ config: () => ({ users: { ...users, chef: { port: 4750, label: 'Chef' } } }) });
+    const po = await listen(own);
+    assert.notStrictEqual((await ask(po, '/api/siri/ask', { method: 'POST', body: '{}' })).status, 401, 'sans nom : le propriétaire');
+    own.close();
+    for (const p of ['/api/notes?u=lea', '/api/siri?u=lea', '/api/siri/create?u=lea', '/api/siri/ask/?u=lea', '/file/a?u=lea']) assert.strictEqual((await ask(ph, p)).status, 401, p);
+  }
   hub.close(); a.close(); b.close();
   console.log('hub: OK');
   process.exit(0);

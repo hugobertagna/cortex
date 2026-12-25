@@ -38,7 +38,7 @@ async function vaultMenu() {
     { icon: 'plug', label: 'Brancher un dossier…', run: () => addFolderToBrain() },
     { icon: 'disk', label: 'Gérer les dossiers…', run: () => openVaultManager() },
     { icon: 'trash', label: 'Corbeille…', run: () => openTrash() },
-    state.terminal && { icon: 'term', label: 'Terminal', run: () => toggleTerminal() },
+    state.terminal && extraOn('term') && { icon: 'term', label: 'Terminal', run: () => toggleTerminal() },
     { icon: 'lock', label: 'Accès à distance…', run: () => openRemote() },
     { icon: 'gear', label: 'Réglages…', run: () => openPrefs() },
     state.selfUpdate && { icon: 'update', label: 'Mise à jour…', run: () => openSelfUpdate() }, // only run from the code (public/app/self-update.js)
@@ -48,6 +48,7 @@ async function vaultMenu() {
 // ---------- mode serveur : réglé depuis ce PC seulement ----------
 function openRemote() { return openPrefs('pc', { to: '#prefsRemote' }); }
 async function drawRemote() {
+  await state.known;
   $('#prefsSelfRow').hidden = !state.selfUpdate; // seulement lancé depuis le code (public/app/self-update.js)
   try { renderRemote(await api('/api/remote')); } catch (e) { $('#remoteState').textContent = e.message; }
 }
@@ -82,6 +83,7 @@ function chooseVaultFolder() {
 
 function openVaultManager() { return openPrefs('folders'); }
 async function drawFolders() {
+  await state.known;
   $('#vmName').textContent = baseName(state.vaultPath);
   $('#vmCurrent').textContent = state.vaultPath || '';
   const n = cfState.list.length;

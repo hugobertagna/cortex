@@ -12,9 +12,9 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
 const ventes = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Ventes.xlsx'));
 const deck = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Deck.pptx'));
 const SIX = ['docx_outline', 'docx_edit', 'xlsx_outline', 'xlsx_edit', 'pptx_outline', 'pptx_edit'];
-const RULE = "Tu ne peux pas modifier les notes : propose le texte et l'utilisateur le collera. Seule exception : le fichier Word, Excel ou PowerPoint ouvert dans Cortex, que tu modifies quand l'utilisateur le demande, avec docx_outline/xlsx_outline/pptx_outline puis docx_edit/xlsx_edit/pptx_edit. Ne modifie jamais un autre fichier. Après une modification, résume en une ligne ce que tu as changé.";
+const RULE = "Tu ne modifies pas autrement ses notes ni ses fichiers. Seule exception : le fichier Word, Excel ou PowerPoint ouvert dans Cortex, que tu modifies quand l'utilisateur le demande, avec docx_outline/xlsx_outline/pptx_outline puis docx_edit/xlsx_edit/pptx_edit. Ne modifie jamais un autre fichier. Après une modification, résume en une ligne ce que tu as changé.";
 // the Claude account's assistant prepares a new note on a card (prepare_action, type "note"): no copy and paste
-const RULE_CLAUDE = RULE.replace("Tu ne peux pas modifier les notes : propose le texte et l'utilisateur le collera.", "Tu ne peux pas modifier les notes. Une nouvelle note qu'il te demande (une liste, un résumé, un plan) se prépare sur une carte (prepare_action, type \"note\") : il la relit et l'enregistre d'un clic, sans copier-coller.");
+const RULE_CLAUDE = RULE; // both engines write notes by prepare_action now (lib/direct-run.js)
 const XOPS = { id: 'Ventes.xlsx', operations: [{ op: 'set_cells', sheet: 'Résumé', ref: 'A3', values: [['Vérifié par Claude']] }] };
 const POPS = { id: 'Deck.pptx', operations: [{ op: 'replace_text', ref: 'slide1:2:0', find: '2026', replace: '2027' }, { op: 'set_notes', slide: 'slide1', text: 'Merci' }] };
 const OPS = { id: 'Contrat.docx', operations: [{ op: 'replace_text', ref: 'word/document.xml#8', find: 'Lyon', replace: 'Lille' }] };

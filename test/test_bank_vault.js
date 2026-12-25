@@ -123,10 +123,10 @@ async function certificat() {
 const tx = (o = {}) => ({ entry_reference: 'R1', status: 'BOOK', credit_debit_indicator: 'DBIT', transaction_amount: { amount: '12.50', currency: 'EUR' }, booking_date: '2026-01-21', remittance_information: ['ACHAT CB CAFE INVENTE 19.01.26'], ...o });
 
 function operations() {
-  const { operations: list, skipped } = readOperations([
+  const { operations: list, waiting, skipped } = readOperations([
     tx(),
     tx({ entry_reference: 'R2', credit_debit_indicator: 'CRDT', transaction_amount: { amount: '50', currency: 'EUR' }, remittance_information: ['VIREMENT DE', 'PERSONNE INVENTEE'] }),
-    tx({ entry_reference: 'R3', status: 'PDNG' }), // en attente : jamais rendue
+    tx({ entry_reference: 'R3', status: 'PDNG' }), // en attente : à part, jamais parmi les opérations
     tx({ entry_reference: 'R4', status: 'HOLD' }),
     tx({ entry_reference: 'R5', remittance_information: ['ACHAT CB EN COURS'] }), // en attente, écrit dans le libellé
     tx({ entry_reference: 'R6', status: 'CNCL' }),
@@ -143,6 +143,31 @@ function operations() {
     { ref: 'R11', label: 'MARCHAND INVENTE', amount: -12.5, bookedOn: '2026-01-20', paidOn: null },
   ]);
   assert.strictEqual(skipped, 6, 'illisibles : comptées, pas tues');
+  assert.deepStrictEqual(waiting, [
+    { label: 'ACHAT CB EN COURS', amount: -12.5, on: '2026-01-21' }, { label: 'ACHAT CB CAFE INVENTE 19.01.26', amount: -12.5, on: '2026-01-19' }, { label: 'ACHAT CB CAFE INVENTE 19.01.26', amount: -12.5, on: '2026-01-19' },
+  ], 'en cours : à part, sans référence (elle peut changer) ; annulée : jetée');
+
+  // en cours : rien n'y est sûr, pas même une date ; deux achats pareils restent deux, une ligne reçue deux fois compte une fois
+  {
+    const wait = (...l) => readOperations(l).waiting;
+    const w = (o) => tx({ status: 'PDNG', booking_date: null, ...o });
+    const bare = { remittance_information: ['ACHAT CB CAFE INVENTE'] };
+    assert.deepStrictEqual(wait(w({ ...bare, entry_reference: null })), [{ label: 'ACHAT CB CAFE INVENTE', amount: -12.5, on: null }], 'aucune date : dit, pas deviné');
+    assert.strictEqual(wait(w({ ...bare, transaction_date: '2026-01-20', booking_date: '2026-01-22' }))[0].on, '2026-01-20', 'le jour de l\'achat, pas celui prévu par la banque');
+    assert.strictEqual(readOperations([w({})], '2026-01-20').waiting[0].on, '2026-01-19', 'la date écrite dans le libellé');
+    assert.strictEqual(readOperations([w({})], '2026-01-18').waiting[0].on, null, 'pas encore arrivée : pas une date d\'achat');
+    assert.strictEqual(wait(w({ entry_reference: null }), w({ entry_reference: null })).length, 2);
+    assert.strictEqual(wait(w({ entry_reference: 'A' }), w({ entry_reference: 'B' })).length, 2);
+    assert.strictEqual(wait(w({ entry_reference: 'A' }), w({ entry_reference: 'A' })).length, 1, 'deux pages qui se recouvrent');
+    // la banque donne à la fois l'attente et le débit : le débit seul ; un autre montant sous la même référence reste
+    assert.deepStrictEqual(wait(w({ entry_reference: 'A' }), tx({ entry_reference: 'A' })), []);
+    assert.strictEqual(wait(w({ entry_reference: 'A' }), tx({ entry_reference: 'A', transaction_amount: { amount: '9.00', currency: 'EUR' } })).length, 1);
+    for (const status of ['CNCL', 'RJCT', 'SCHD', 'OTHR', 'INFO', undefined, 'pdng']) assert.deepStrictEqual(wait(w({ status })), [], String(status));
+    // illisible : pas montrée, et une lecture ne rate pas à cause d'elle
+    for (const o of [{ transaction_amount: { amount: '3.00', currency: 'USD' } }, { transaction_amount: { amount: '0.00', currency: 'EUR' } }, { transaction_amount: null }, { credit_debit_indicator: null }]) assert.deepStrictEqual(readOperations([w(o)]), { operations: [], waiting: [], skipped: 0 });
+    const secret = wait(w({ remittance_information: ['VIREMENT VERS FR7630006000011234567890189 LOYER'] }))[0].label;
+    assert.strictEqual(secret, 'VIREMENT VERS [IBAN masqué] LOYER');
+  }
 
   // la date du paiement : une vraie date, proche de celle de la banque, sinon rien
   assert.strictEqual(paidOn('ACHAT CB X 30.12.25', '2026-01-02'), '2025-12-30');

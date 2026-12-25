@@ -19,15 +19,21 @@
 <link rel="stylesheet" href="/mail-view.css">
 <link rel="stylesheet" href="/note-view.css">
 <link rel="stylesheet" href="/added.css">
+<link rel="stylesheet" href="/css/welcome.css">
 <link rel="stylesheet" href="/css/m-base.css">
 <link rel="stylesheet" href="/css/m-frame.css">
 <link rel="stylesheet" href="/css/m-chat.css">
+<link rel="stylesheet" href="/css/answer.css">
 <link rel="stylesheet" href="/css/m-day.css">
 <link rel="stylesheet" href="/css/spending.css">
+<link rel="stylesheet" href="/css/direct.css">
 <link rel="stylesheet" href="/css/account.css">
 <link rel="stylesheet" href="/css/bank.css">
+<link rel="stylesheet" href="/css/siri.css">
 <link rel="stylesheet" href="/css/groups.css">
 <link rel="stylesheet" href="/css/money.css">
+<link rel="stylesheet" href="/css/tricount.css">
+<link rel="stylesheet" href="/css/subscriptions.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -60,7 +66,9 @@
   <div id="acTabs" class="c-tabs" role="tablist" aria-label="Argent" hidden><button type="button" role="tab" id="acTabMine" data-mo="account" aria-controls="acMine" aria-selected="true">Mon compte</button><button type="button" role="tab" id="acTabSpend" data-mo="spend" aria-controls="acSpend" aria-selected="false" tabindex="-1">Dépenses</button><button type="button" role="tab" id="acTabGroups" data-mo="groups" aria-controls="acGroups" aria-selected="false" tabindex="-1">Groupes</button></div>
   <div id="acMine">
     <div id="acFindBox" role="search" hidden><input id="acFind" type="search" class="c-in" placeholder="Un nom, un montant" aria-label="Rechercher un nom, un montant" autocomplete="off" enterkeyhint="search"><button type="button" class="icon" id="acFindX" aria-label="Fermer la recherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
-    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acList"></div>
+    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acLots" class="sl" hidden></div><div id="acAuto" hidden></div>
+    <div class="ac-top"><h2 class="c-grow">Opérations</h2><button type="button" class="c-b" id="acPlus" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg>Plus</button></div>
+    <div id="acList" class="quiet"></div>
   </div>
   <div id="acSpend" role="tabpanel" aria-labelledby="acTabSpend" hidden></div>
   <div id="acGroups" role="tabpanel" aria-labelledby="acTabGroups" hidden></div>
@@ -70,6 +78,9 @@
     <!-- la case (#f) et « Garder la page » (#keep) viennent ici quand l'écran est Notes (drawFrame) -->
     <div id="nbox"></div>
     <button type="button" id="ntoday" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span class="grow">Journal du jour</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+    <button type="button" id="nnew" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="grow">Nouvelle note</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+    <div class="nways"><button type="button" id="nfolders"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>Dossiers</button><button type="button" id="nprojects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5 9.5 17.5 19.5 7"/></svg>Projets</button><button type="button" id="nreads"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.6L7 20z"/></svg>À lire</button></div>
+    <div id="nkept"></div>
     <h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2>
     <div id="nlist" class="nlist"></div>
     <p id="nhelp" class="dnote">La case du haut ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (le texte de la case en devient la légende). Un lien collé garde la page, à lire plus tard.</p>
@@ -81,14 +92,21 @@
     <div id="nfound"></div>
     <p id="nsay" class="c-sr" role="status"></p>
   </div>
+  <!-- un dossier, un niveau à la fois ; les projets ; les pages à lire (public/m/note-folders.js) -->
+  <div id="ndir" role="region" aria-labelledby="ndirName" hidden>
+    <div class="nbar"><button type="button" class="icon" id="ndirBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><div class="nwho"><h2 id="ndirName" tabindex="-1"></h2></div></div>
+    <div id="ndirList" class="nlist"></div>
+  </div>
   <article id="nread" aria-labelledby="ntitle" hidden>
     <div class="nbar">
       <button type="button" class="icon" id="nback" title="Retour" aria-label="Retour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
       <div class="nwho"><h2 id="ntitle" tabindex="-1"></h2><small id="nwhere"></small></div>
+      <button type="button" class="icon" id="nedit" aria-label="Modifier" aria-haspopup="dialog" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.2-4.3L15.6 5.3a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1l-9.9 9.9z"/></svg></button>
     </div>
 
     <p id="nrevNote" class="dnote" hidden></p>
     <div id="nbody" class="nbody"></div>
+    <div id="nmore"></div>
   </article>
   <div id="nrev" class="nrev" hidden><button type="button" class="c-b" id="nquiz">Interroge-moi</button><button type="button" class="c-b main" id="nrevGo">Réviser</button></div>
 </section>
@@ -105,6 +123,16 @@
   <input id="cq" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
   <div id="clist" class="clist"></div>
   <p class="dnote">Gardées sur le PC qui fait tourner Cortex, hors du dossier de notes.</p>
+</section>
+<!-- « Calendrier » : les mois au doigt, le jour touché dessous (public/m/calendar.js) ; avant #mundo, qui passe par-dessus -->
+<section id="calBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="calTitle">
+  <div class="bar"><button type="button" class="icon" id="calBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="calTitle" tabindex="-1">Calendrier</h2><button type="button" class="c-b text" id="calNow">Aujourd'hui</button></div>
+  <div class="cal-grid">
+    <div class="cal-names" aria-hidden="true"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+    <div id="calScroll" role="group" aria-label="Les jours"><div id="calWeeks"></div></div>
+  </div>
+  <div id="calDay"></div>
+  <div class="cal-foot"><button type="button" class="c-b main" id="calAdd">Ajouter un rendez-vous</button></div>
 </section>
 <div id="pup" class="pup" role="status" aria-live="polite" hidden><span id="pupText"></span><progress id="pupBar" max="100"></progress></div>
 <div id="about" class="about" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span class="grow c-cut" id="aboutText"></span><button type="button" class="icon" id="aboutX" aria-label="Ne plus parler de ce mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
@@ -132,6 +160,7 @@
 <!-- une opération déjà rangée (public/m/account.js) -->
 <div id="acSheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="acSheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="acSheetTitle" class="c-sr">L'opération</h2><div id="acSheetIn"></div></div></div>
 <!-- la feuille d'une ligne d'Aujourd'hui : une tâche, un rendez-vous, un contrôle (public/m/day-sheet.js) -->
+<div id="acMore" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="acMoreTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="acMoreTitle">Argent</h2><div id="acMoreList" class="acts"></div></div></div>
 <div id="daySheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="daySheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="daySheetTitle"></h2><div id="daySheetIn"></div></div></div>
 <!-- ＋ : la case d'ajout (public/add-box.js), sur une feuille d'encre (public/m/add.js) -->
 <div id="addBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-label="Ajouter">
@@ -146,7 +175,12 @@
 <!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
 <section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
   <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
-  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><!-- sous les cartes : ce qui n'attend pas de réponse --><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="pendLow"></div><div id="pendAuto"></div></div>
+  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="pendPart" hidden></div><div id="pendLots" class="sl" hidden></div><div id="spPile"class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><!-- sous les cartes : ce qui n'attend pas de réponse --><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="pendLow"></div><div id="pendWaits" hidden></div><div id="pendAuto"></div></div>
+</section>
+<!-- un lot ouvert (public/spend-lots.js), par-dessus les cartes -->
+<section id="lotBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="lotTitle">
+  <div class="bar"><button type="button" class="icon" id="lotBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="lotTitle" tabindex="-1">Un lot</h2></div>
+  <div class="scr pend"><div id="lotIn"></div></div>
 </section>
 <!-- « Envoyer plusieurs » (public/spend-batch.js), par-dessus les cartes -->
 <section id="batchBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="batchTitle">
@@ -163,6 +197,10 @@
   <div class="bar"><button type="button" class="icon" id="mailBack" aria-label="Retour aux mails"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><span class="grow"></span><button type="button" class="icon" id="mArchive" aria-label="Archiver"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM5.5 9v9.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9M10 13h4"/></svg></button><button type="button" class="icon" id="mTask" aria-label="En faire une tâche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><button type="button" class="icon" id="mMore" aria-label="Plus : répondre à tous, transférer, corbeille" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button></div>
   <div class="scr mailb"><h2 id="mailTitle" tabindex="-1"></h2><div id="mailIn"></div></div>
   <div class="foot"><button type="button" class="c-b main" id="mReply"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 4.5 11.5 10 17M4.5 11.5H14a5.5 5.5 0 0 1 5.5 5.5v1.5"/></svg><span id="mReplyText">Répondre</span></button><button type="button" class="c-b" id="mAsk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg>Demander</button></div>
+</section>
+<section id="attBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="attTitle">
+  <div class="bar"><button type="button" class="icon" id="attBack" aria-label="Retour au mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="attTitle" class="c-cut" tabindex="-1"></h2></div>
+  <div class="scr"><div id="attSay" role="status"></div><div id="attText" hidden></div></div>
 </section>
 <section id="replyBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="replyTitle">
   <div class="bar"><button type="button" class="icon" id="replyClose" aria-label="Fermer, garder la réponse"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><h2 id="replyTitle" class="c-cut" tabindex="-1"></h2><button type="button" class="icon" id="rMic" aria-label="Dicter ta réponse"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg></button><button type="button" class="icon" id="rAttach" aria-label="Joindre un fichier de ton cerveau" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 11.600l-7.4 7.400a4.6 4.6 0 0 1-6.5-6.500l7.8-7.800a3 3 0 0 1 4.3 4.300l-7.8 7.800a1.5 1.5 0 0 1-2.2-2.200l7.1-7.1"/></svg></button></div>
@@ -182,6 +220,14 @@
     <form id="rAskForm" class="askb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><input id="rAsk" type="text" aria-label="Dis à l'assistant quoi écrire ou changer" placeholder="Dis quoi écrire ou changer" autocomplete="off" maxlength="2000" enterkeyhint="go"><button type="button" class="icon" id="rAskMic" aria-label="Dicter la consigne"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg></button><button type="submit" class="icon go" id="rWrite" aria-label="Faire écrire par l'assistant" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
   </div>
   <div class="foot" id="rFoot"><span id="rCount" class="rcount" role="status" hidden></span><button type="button" class="c-b" id="rStop" hidden>Annuler</button><button type="button" class="c-b" id="rDraft">Brouillon</button><button type="button" class="c-b main" id="rSend"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span id="rSendText">Envoyer</span></button></div>
+</section>
+<!-- écrire une note (public/m/note-edit.js) -->
+<section id="writeBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="writeTitle">
+  <div class="bar"><button type="button" class="icon" id="wClose" aria-label="Fermer, garder le texte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><h2 id="writeTitle" class="c-cut" tabindex="-1"></h2><button type="button" class="c-b main" id="wSave">Enregistrer</button></div>
+  <div id="wSay" role="status"></div>
+  <input id="wTitle" type="text" aria-label="Titre" placeholder="Titre" autocomplete="off" maxlength="120" enterkeyhint="next">
+  <textarea id="wText" aria-label="Texte de la note" placeholder="Écris ta note"></textarea>
+  <div class="wlow"><button type="button" class="c-b danger" id="wDrop" hidden>Abandonner</button></div>
 </section>
 <div id="boxBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="boxTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="boxTitle">Quelle boîte ?</h2><div id="boxList" class="acts"></div></div></div>
 <div id="moreMail" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="moreMailTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="moreMailTitle" class="c-cut"></h2>
@@ -203,6 +249,9 @@
       <div id="themePick" class="optsub" role="group" aria-label="Couleurs de Cortex" hidden><button type="button" class="c-chip" data-theme-set="light">Clair</button><button type="button" class="c-chip" data-theme-set="dark">Sombre</button></div>
       <label class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3M8 7.5v9M12 4.5v15M16 7.5v9M20 10.5v3"/></svg><span class="grow"><b>Lire les réponses à voix haute</b><small>Dans l'assistant</small></span><input type="checkbox" class="c-sw" role="switch" id="speak"></label>
       <button type="button" class="opt" id="voiceset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg><span class="grow"><b>Voix de Cortex</b><small id="voiceLine">Celle qui lit les réponses</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+      <div class="opt" id="earRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg><span class="grow"><b>Qui m'écoute</b><small id="earWhy"></small></span></div>
+      <div id="earPick" class="optsub" role="group" aria-label="Qui écoute ta voix" hidden><button type="button" class="c-chip" data-ear="apple">Apple</button><button type="button" class="c-chip" data-ear="cortex">Cortex</button></div>
+      <button type="button" class="opt" id="siriBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.500h10v17H7zM10.500 17.500h3M10 9.500v2M12 8v5M14 9.500v2"/></svg><span class="grow"><b>Dis Siri, Cortex</b><small id="siriLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
       <label class="opt" id="pushRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10.5 20.5h3"/></svg><span class="grow"><b>Me prévenir ici</b><small id="pushState">Seulement quand Cortex a besoin de toi</small></span><input type="checkbox" class="c-sw" role="switch" id="pushSw"></label>
     </div>
     <div class="band">
@@ -210,7 +259,11 @@
       <button type="button" class="opt" id="lockBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><span class="grow"><b>Verrouiller</b><small>Ton mot de passe sera redemandé sur ce téléphone</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
     </div>
     <div class="band"><button type="button" class="opt" id="bankBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4.500l8 5zM6.500 10v7M10.200 10v7M13.800 10v7M17.500 10v7M4 19.500h16"/></svg><span class="grow"><b>Banque</b><small id="bankLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
+    <div class="band"><button type="button" class="opt" id="moneyWire" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="grow"><b>Argent</b><small>Rien de branché. Relier Mes Dépenses ou Tricount</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
     <div class="band" id="moreAuto"></div>
+    <div class="band" id="moreAutoAdd"></div>
+    <div class="band" id="moreTriPart" hidden></div>
+    <div class="band" id="moreMoney"></div>
     <p class="dnote">Les comptes et les dossiers se règlent sur le PC.</p>
   </div>
 </section>
@@ -218,14 +271,30 @@
   <div class="bar"><button type="button" class="icon" id="bankBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="bankTitle" tabindex="-1">Banque</h2></div>
   <div class="scr"><div id="bankBody" class="bank-phone"></div></div>
 </section>
+<section id="siriBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="siriTitle">
+  <div class="bar"><button type="button" class="icon" id="siriBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="siriTitle" tabindex="-1">Dis Siri, Cortex</h2></div>
+  <div class="scr"><div id="siriBody" class="siri-phone"></div></div>
+</section>
 <!-- une dépense de l'écran Argent (public/m/money.js) -->
 <section id="moneyBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="moneyTitle">
   <div class="bar"><button type="button" class="icon" id="moneyBack" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="moneyTitle" tabindex="-1">Dépense</h2></div>
   <div class="scr"><div id="moneyCard" class="mo-phone"></div></div>
 </section>
+<!-- les abonnements de l'écran Argent (public/m/subscriptions.js) -->
+<section id="subsBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="subsTitle">
+  <div class="bar"><button type="button" class="icon" id="subsBack" aria-label="Retour à ton compte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="subsTitle" tabindex="-1">Récurrentes</h2></div>
+  <div class="scr"><div id="subsBody" class="rb-phone"></div></div>
+</section>
 <section id="monthBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="monthTitle">
   <div class="bar"><button type="button" class="icon" id="monthBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="monthTitle" tabindex="-1">Mois et bilan</h2></div>
   <div class="scr" id="monthIn"></div>
+</section>
+<!-- le bilan d'une semaine (public/m/week.js) -->
+<section id="weekBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="weekTitle">
+  <div class="bar"><button type="button" class="icon" id="weekBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="weekTitle" tabindex="-1">Bilan de la semaine</h2></div>
+  <div class="dmnav"><button type="button" id="weekPrev" aria-label="Semaine d'avant">‹</button><b id="weekLabel" aria-live="polite"></b><button type="button" id="weekNext" aria-label="Semaine d'après">›</button></div>
+  <div class="scr" id="weekIn"></div>
+  <div class="weeklow"><button type="button" class="c-b" id="weekCopy">Copier</button><button type="button" class="c-b" id="weekAsk">Demander</button><button type="button" class="c-b main" id="weekSave">Enregistrer</button></div>
 </section>
 <div id="seenBox" class="vset panel seen" hidden role="dialog" aria-modal="true" aria-labelledby="seenTitle">
   <div class="sheet">
@@ -268,14 +337,28 @@
     <div id="spendBody" class="spa-phone"></div>
   </div>
 </div>
+<!-- « Ajouter au Tricount » (public/tricount-add.js) -->
+<div id="triBox" class="vset panel spa-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="triTitle">
+  <div class="sheet">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="spa-top"><h2 id="triTitle">Ajouter au Tricount</h2><button type="button" id="triClose">Fermer</button></div>
+    <div id="triBody" class="ta-phone"></div>
+  </div>
+</div>
 <section id="voice" class="voice c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Conversation vocale avec Cortex" hidden>
-  <div class="vtop"><span id="vmode" class="vmode">Mains libres</span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="vtop"><span class="vwho"><span id="vmode" class="vmode">Mains libres</span><button type="button" id="vear" class="vear" title="Changer qui écoute ta voix" hidden></button></span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="vmid">
     <p id="vyou" class="vyou" aria-live="polite"></p>
+    <form id="vedit" class="vedit" hidden><textarea id="veditText" rows="3" aria-label="Ce que tu voulais dire"></textarea><div class="vrow"><button type="submit">Envoyer</button><button type="button" id="veditNo">Répéter</button></div><p id="veditWhy" class="vnames" hidden></p></form>
+    <p id="vnames" class="vnames" role="status" hidden></p>
+    <div id="vfix" class="vrow" hidden><button type="button" id="vedits">Corriger</button><button type="button" id="vredo">Répéter</button></div>
     <button type="button" id="vorb" class="vorb" aria-label="Parler"><span class="ring"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg></button>
     <p id="vstate" class="vstate" role="status">Touche pour parler</p>
     <div id="vbot" class="vbot" aria-live="polite"></div>
+    <div id="vsay" class="vsay" hidden></div>
+    <div id="vdesk" class="vdesk" hidden><button type="button" id="vdeskGo"></button><span id="vdeskHost"></span></div>
     <div id="vcards" class="vcards" hidden><span id="vcardsText"></span><button type="button" id="vcardsGo">Voir</button></div>
+    <div id="vmoney" class="vcards" hidden><span id="vmoneyWhy"></span><button type="button" id="vmoneyGo">Allumer et répondre</button></div>
   </div>
   <div class="vfoot"><button type="button" id="vhands" aria-pressed="true">Mains libres : oui</button><button type="button" id="vtype">Écrire</button></div>
 </section>
@@ -287,37 +370,53 @@
 <script src="/vendor/marked.js"></script>
 <script src="/vendor/purify.js"></script>
 <script src="/safe-html.js"></script>
+<script src="/answer.js"></script>
 <script src="/voice.js"></script>
 <script src="/voice-mode.js"></script>
 <script src="/errors.js"></script>
 <script src="/live.js"></script>
 <script src="/task-parse.js"></script>
 <script src="/added.js"></script>
+<script src="/welcome.js"></script>
 <script src="/school.js"></script>
 <script src="/flashcards.js"></script>
 <script src="/review.js"></script>
 <script src="/journal-cal.js"></script>
+<script src="/agenda-days.js"></script>
 <script src="/query-view.js"></script>
 <script src="/mail-view.js"></script>
 <script src="/mail-forward.js"></script>
 <script src="/note-view.js"></script>
+<script src="/note-merge.js"></script>
+<script src="/weekly-ask.js"></script>
 <script src="/icons.js"></script>
 <script src="/pile.js"></script>
 <script src="/search-view.js"></script>
 <script src="/bank-card-view.js"></script>
+<script src="/money-linked.js"></script>
 <script src="/spending-view.js"></script>
 <script src="/spend-account.js"></script>
+<script src="/send-seen.js"></script>
+<script src="/desk-link.js"></script>
 <script src="/pending-view.js"></script>
+<script src="/direct.js"></script>
 <script src="/auto-sort.js"></script>
+<script src="/auto-add.js"></script>
+<script src="/assistant-money.js"></script>
+<script src="/tricount-part.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-batch.js"></script>
+<script src="/spend-lots.js"></script>
 <script src="/profile-many.js"></script>
 <script src="/spend-add.js"></script>
+<script src="/tricount-add.js"></script>
+<script src="/subscriptions-view.js"></script>
 <script src="/money-plan.js"></script>
 <script src="/money-sets.js"></script>
 <script src="/money-view.js"></script>
 <script src="/health-view.js"></script>
 <script src="/bank-view.js"></script>
+<script src="/siri-view.js"></script>
 <script src="/groups-view.js"></script>
 <script src="/add-parse.js"></script>
 <script src="/add-box.js"></script>
@@ -326,17 +425,25 @@
 <script src="/m/chat.js"></script>
 <script src="/m/day.js"></script>
 <script src="/m/day-sheet.js"></script>
+<script src="/m/calendar.js"></script>
 <script src="/m/day-swipe.js"></script>
 <script src="/m/spend.js"></script>
 <script src="/m/account.js"></script>
+<script src="/m/tricount.js"></script>
+<script src="/m/subscriptions.js"></script>
 <script src="/m/review.js"></script>
 <script src="/m/notes.js"></script>
 <script src="/m/add.js"></script>
 <script src="/m/voice.js"></script>
 <script src="/m/mails.js"></script>
 <script src="/m/reply.js"></script>
+<script src="/m/note-edit.js"></script>
+<script src="/m/note-folders.js"></script>
+<script src="/m/note-more.js"></script>
+<script src="/m/week.js"></script>
 <script src="/m/settings.js"></script>
 <script src="/m/bank.js"></script>
+<script src="/m/siri.js"></script>
 <script src="/m/groups.js"></script>
 <script src="/m/money.js"></script>
 <script src="/m/boot.js"></script>

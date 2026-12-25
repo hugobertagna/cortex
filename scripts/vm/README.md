@@ -56,7 +56,22 @@ Si ElevenLabs refuse (crédit épuisé, réseau), la voix du serveur reprend la 
 En mode vocal, ce que tu dis est reconnu par **Whisper** ([faster-whisper](https://github.com/SYSTRAN/faster-whisper)),
 sur la VM, hors ligne : service `cortex-ears` (`scripts/vm/stt_server.py`, 127.0.0.1:5051, `~/.cortex/whisper`), modèle
 `base` en int8 (1,5 s pour une phrase de 5 s ; `CORTEX_STT_MODEL=small` devant `setup.sh` pour plus de justesse, ~4,6 s).
-Rien n'est écrit dans un journal. Si le service est arrêté, le téléphone reprend sa propre reconnaissance.
+Rien n'est écrit dans un journal. Sur iPhone, l'écoute d'Apple passe d'abord quand elle marche, celle-ci prend la suite
+(⋯ → « Qui m'écoute »). Si le service est arrêté, le téléphone garde sa propre reconnaissance, sauf si « Cortex » est choisi.
+
+**Une bien meilleure oreille (facultatif, libre, sur la VM)** : Parakeet v3 de NVIDIA (CC BY 4.0) à la place de Whisper,
+deux fois moins de mots faux au téléphone et plus rapide que `base` ([mesures](../../docs/voix/oreille.md)). Une fois Cortex à jour sur la VM :
+
+    ssh oracle-vm 'sudo bash /opt/cortex-source/scripts/vm/ears.sh'
+
+`/opt/cortex-source` est la copie que root seul écrit (posée par `banque.sh`, plus bas). Elle suit GitHub toute seule, d'ordinaire en
+15 minutes : « No such file » veut dire que cette version n'y est pas encore. Sans la banque installée, ce dossier
+n'existe pas : le même script est dans `/home/cortex/cortex/scripts/vm/`, et il refuse de partir de là si l'autre existe.
+
+Le script télécharge environ 700 Mo (versions et empreintes fixées : `ears-requirements.txt`, `ears-model.sha256`), les range
+dans `~/.cortex/parakeet`, demande 2,5 Go de mémoire libre, puis transcrit une phrase d'essai et **mesure le temps** : fausse
+ou trop lente, Whisper est remis. Le service reste `cortex-ears`, réglé par
+`/etc/systemd/system/cortex-ears.service.d/parakeet.conf`, sans accès à internet. Tout retirer : la même commande suivie de `remove`.
 
 ## Réglages à faire une fois (par toi)
 
@@ -90,8 +105,8 @@ Rien n'est écrit dans un journal. Si le service est arrêté, le téléphone re
 ## Connexions aux sites
 
 L'assistant ne tape jamais de mot de passe. Quand un site lui demande une connexion, il t'envoie une carte
-« connecte-toi » : « Ouvrir le navigateur du serveur » montre ce Chrome en plein écran dans Cortex (page `/bureau` : un
-doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bitwarden remplit après ton PIN), puis
+« connecte-toi » : « Se connecter à … » montre ce Chrome en plein écran dans Cortex, sur la page de connexion du site (page
+`/bureau` : un doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bitwarden remplit après ton PIN), puis
 « C'est fait » en haut te ramène à la conversation, qui reprend seule. Chaque réservation passe par une carte à valider.
 
 ## Brancher un compte depuis le téléphone
@@ -99,7 +114,7 @@ doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bi
 Menu ⋯ → Ce que voit Cortex → **Ajouter ou reconnecter un compte** ouvre la page complète sur les comptes.
 - **Gmail, iCloud** : mot de passe pour application, comme sur le PC.
 - **Outlook / Microsoft** : un code à taper sur microsoft.com/devicelogin (marche de partout).
-- **Google Drive / Google Agenda** : Google renvoie sa réponse au serveur, `https://vm-app.tail53f795.ts.net/oauth/google`.
+- **Google Drive / Google Agenda** : Google renvoie sa réponse au serveur, `https://<nom-de-la-vm>.<ton-tailnet>.ts.net/oauth/google`.
   Une seule fois, dans le projet Google « Cortex » : Clients → Créer un client → **Application Web**, URI de
   redirection autorisée = cette adresse exacte ; télécharger le JSON et le choisir dans le formulaire. Les fois
   suivantes, l'identifiant gardé est repris.
@@ -214,7 +229,9 @@ qui vient de `/opt/cortex-source`, sa propre copie du dépôt. **Ensuite, ne lan
 
 `cortex-update.timer` lance `scripts/vm/update.sh` toutes les 15 minutes : nouvelle version de la branche suivie →
 modules réinstallés si besoin → Cortex redémarré → retour à la version d'avant s'il ne répond pas en une minute.
-Rien ne se fait tant que le serveur se verrouillerait au redémarrage. Journal : `journalctl -u cortex-update`.
+Rien ne se fait tant que le serveur se verrouillerait au redémarrage. Elle attend aussi que plus personne ne parle à
+Cortex depuis trois minutes, sur aucun des Cortex du serveur ; après 45 minutes, seulement la fin de la réponse en cours ;
+après deux heures, elle passe. Journal : `journalctl -u cortex-update`.
 
 ## Sauvegardes
 

@@ -16,6 +16,7 @@ assert.strictEqual(View.html({ installed: false, state: 'absent' }), '');
 assert.strictEqual(View.html(null), '');
 const evil = View.html({ installed: true, state: 'ok', until: Date.now() + 9e9, lastRead: 1, count: 1, readsLeft: 1, redirect: '"><img src=x>', error: { message: '<img src=x onerror=alert(1)>', code: 'x', at: 1 } });
 assert.ok(!evil.includes('<img'), 'échappé');
+assert.match(evil, /Cortex lit tout seul matin, midi et soir\./);
 for (const state of ['new', 'locked', 'unlinked', 'ok', 'renew', 'expired', 'down', 'inconnu']) assert.ok(View.html({ installed: true, state }).length > 20, state);
 
 const base = fs.mkdtempSync(path.join(scratch, 'bank-screen-'));
@@ -48,7 +49,9 @@ const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   };
   const show = async ({ page, kind }) => {
     if (kind === 'phone') { await page.click('#more'); await page.click('#bankBtn'); return '#bankBody'; }
-    await page.click('#actPrefs'); await page.click('#prefsNav button[data-rub="money"]');
+    await page.click('#actPrefs');
+    if (!(await page.isVisible('#prefsNav button[data-rub="money"]'))) await page.click('#prefsMore'); // rien de relié : sous « Plus de réglages »
+    await page.click('#prefsNav button[data-rub="money"]');
     return '#accBank';
   };
 
@@ -81,10 +84,11 @@ const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     await at('[data-bank=prepare]').click();
     await at('[name=application]').waitFor();
     // copier : le certificat, l'adresse de retour
+    const copied = async (ok) => { let t; for (let i = 0; i < 100; i++) { t = await page.evaluate(() => navigator.clipboard.readText()); if (ok(t)) return; await page.waitForTimeout(50); } assert.fail('dans le presse-papiers : ' + t); };
     await at('[data-bank=copy-cert]').click();
-    await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('BEGIN CERTIFICATE'));
+    await copied((t) => t.includes('BEGIN CERTIFICATE'));
     await at('[data-bank=copy-back]').click();
-    await page.waitForFunction(async () => (await navigator.clipboard.readText()) === 'https://vm.exemple.ts.net/banque/retour');
+    await copied((t) => t === 'https://vm.exemple.ts.net/banque/retour');
     // ce qui est tapé reste quand l'état arrive
     await at('[name=application]').fill(APP);
     await page.evaluate(() => fetch('/api/bank/prepare', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: '{}' }));

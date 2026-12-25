@@ -39,12 +39,26 @@ function silentVoice() {
   own('paused', { get: () => paused });
 }
 
+// CORTEX_TEST_SLOW=250: every answer reaches the page 250 ms late, and what it puts off for a moment comes 250 ms late too,
+// as on a busy machine. A test that reads the screen without waiting for what must show then fails every time, not one time
+// in a hundred. For looking for such tests only (docs/CADENCE.md): the CI never sets it.
+function slowPage(ms) {
+  const { fetch, setTimeout: later } = window;
+  window.fetch = async (...a) => {
+    try { return await fetch.apply(window, a); } finally { await new Promise((r) => { later(r, ms); }); }
+  };
+  window.setTimeout = (fn, d, ...a) => later(fn, d > 50 ? d : ms, ...a);
+}
+const SLOW = Number(process.env.CORTEX_TEST_SLOW) || 0;
+
 async function launch(o = {}) {
+  await require('./turn').keep(); // one browser suite at a time on this PC, whatever the conversation
   const browser = await chromium.launch({ ...o, args: [...new Set([...(o.args || []), '--mute-audio'])] });
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (...a) => {
     const ctx = await newContext(...a);
     await ctx.addInitScript(silentVoice);
+    if (SLOW) await ctx.addInitScript(slowPage, SLOW);
     return ctx;
   };
   // a page of its own: its context closes with it

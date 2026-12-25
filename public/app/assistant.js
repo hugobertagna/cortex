@@ -34,7 +34,7 @@ async function drawAsks() {
   box.innerHTML = [...mine.map((q) => ({ label: q, q })), ...dayAsks(d)].slice(0, 4).map((a) => `<button type="button" class="c-b" data-q="${esc(a.q)}">${esc(a.label)}</button>`).join('');
 }
 function renderAiEmpty() {
-  $('#aiLog').innerHTML = `<div class="ai-empty"><div class="c-void">${icon('star')}<b>Demande ce que tu veux</b><p>Tes notes, tes mails et ton agenda. Il propose, tu valides.</p></div><div class="ai-asks"></div>`
+  $('#aiLog').innerHTML = `<div class="ai-empty"><div class="c-void">${icon('star')}<b>Demande ce que tu veux</b><p>Tes notes, tes mails et ton agenda. Dis-lui d'ajouter un rendez-vous ou une note : c'est fait tout de suite.</p></div><div class="ai-asks"></div>`
     + `${profileState.filled ? '' : '<p class="ai-who">Il ne sait pas encore qui tu es. <button type="button" class="c-b text" data-interview>Compléter mon profil</button></p>'}</div>`;
   drawAsks();
 }
@@ -64,7 +64,7 @@ $('#aiNew').addEventListener('click', () => {
   if (aiState.busy) aiState.ctrl?.abort();
   api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
   aiState.chatId = newChatId();
-  aiActions = []; renderActions();
+  aiActions = []; renderActions(); aiDirect.clear();
   aiState.mode = 'chat';
   aiState.useNote = true;
   aiState.useScope = true;
@@ -91,7 +91,8 @@ function drawAiSend() {
   b.setAttribute('aria-label', name);
   b.title = aiState.busy ? name : 'Envoyer (Entrée)';
 }
-$('#aiSend').addEventListener('click', () => (aiState.busy ? aiState.ctrl?.abort() : aiSubmit()));
+// the second click of a double click on « Envoyer » does not stop what the first one sent
+$('#aiSend').addEventListener('click', (e) => { if (!aiState.busy) aiSubmit(); else if (e.detail < 2) aiState.ctrl?.abort(); });
 // « Compléter mon profil »: on a new id, never on a kept conversation's: the interview is not kept, and its rights stay with it
 function startInterview() {
   if (aiState.busy) { toast('Attends la fin de la réponse en cours, ou arrête-la.'); return; }
@@ -104,6 +105,14 @@ $('#aiLog').addEventListener('click', (e) => {
   if (e.target.closest('[data-interview]')) { startInterview(); return; }
   const q = e.target.closest('[data-q]');
   if (q) { if (!aiState.busy) aiAsk(q.dataset.q); return; }
+  const money = window.CortexAssistantMoney.goOf(e.target); // the « Argent » screen
+  if (money) { if (panelFloats()) closePanel(); goScreen('spend', money); return; } // the panel would hide what it opens
+  const yes = e.target.closest('[data-money-yes]');
+  if (yes) { aiMoneyOn(yes); return; }
+  const say = e.target.closest('[data-say]');
+  if (say) { if (!aiState.busy) { aiInput.focus(); aiAsk(say.dataset.say); } return; }
+  const shot = e.target.closest('.ans-shot');
+  if (shot) { shot.setAttribute('aria-expanded', String(shot.getAttribute('aria-expanded') !== 'true')); return; }
   const page = e.target.closest('.ai-sources [data-url]');
   if (page) { window.open(page.dataset.url, '_blank', 'noopener'); return; } // the app opens it in the browser
   const link = e.target.closest('.wikilink, [data-note]');
@@ -117,8 +126,26 @@ $('#aiLog').addEventListener('click', (e) => {
   if (tag) searchFor('#' + tag.dataset.tag);
 });
 
+// « Allumer et répondre »: the user lets the assistant read their money, and the same question is asked again in its place
+async function aiMoneyOn(b) {
+  const busy = () => { if (aiState.busy) toast('Attends la fin de la réponse en cours, ou arrête-la.'); return aiState.busy; };
+  if (busy()) return;
+  b.disabled = true;
+  try { await window.CortexAssistantMoney.turnOn(autoSortHost); } catch (e) { b.disabled = false; toastError(e); return; }
+  b.disabled = false;
+  if (busy()) return;
+  const bot = b.closest('.ai-msg');
+  const mine = bot.previousElementSibling;
+  const text = mine.textContent;
+  // a task it added is not added twice, and an older answer stays where it is
+  const again = !bot.dataset.wrote && bot === [...$$('#aiLog .ai-msg.bot')].at(-1);
+  if (again) { mine.remove(); bot.remove(); } else b.closest('.am-offer').remove();
+  aiInput.focus(); // its button is gone
+  aiAsk(bot.dataset.wrote ? 'C\'est allumé : réponds à ma question sur mon argent.' : text, { retry: again, said: !bot.dataset.wrote && Boolean(bot.dataset.said) });
+}
+
 // an answer that failed: what happened, in French, and the way out (« Réessayer » asks the same question again)
-function aiShowError(bot, message, { title = '', update = false, again = null } = {}) {
+function aiShowError(bot, message, { title = '', update = false, again = null, said = false } = {}) {
   const box = document.createElement('div');
   box.className = 'c-say bad ai-error';
   box.setAttribute('role', 'alert');
@@ -141,18 +168,17 @@ function aiShowError(bot, message, { title = '', update = false, again = null } 
       if (mine?.classList.contains('user')) mine.remove();
       bot.remove();
       aiInput.focus(); // its button is gone
-      aiAsk(again, { retry: true }); // the server replaces the failed answer it kept, as here
+      aiAsk(again, { retry: true, said }); // the server replaces the failed answer it kept, as here
     });
   }
   bot.append(box);
 }
 const AI_STOPPED = '<p class="ai-stopped">Réponse arrêtée.</p>';
-// what it did, once the answer is there: one line to unfold; what failed stays in sight
+// what it did, once the answer is there: one line to unfold, with what failed on the way
 function stepsHtml(steps) {
   const did = steps.filter((s) => !s.err);
-  const line = (s) => (s.id ? `<button type="button" class="ai-step" data-note="${esc(s.id)}">${esc(s.label)}</button>` : `<div class="ai-step">${esc(s.label)}</div>`);
-  return (did.length ? `<details class="ai-did"><summary>${did.length} étape${did.length > 1 ? 's' : ''}</summary>${did.map(line).join('')}</details>` : '')
-    + steps.filter((s) => s.err).map((s) => `<div class="ai-step err">${esc(s.label)} : ${esc(s.err)}</div>`).join('');
+  const line = (s) => (s.err ? `<div class="ai-step err">${esc(s.label)} : ${esc(s.err)}</div>` : s.id ? `<button type="button" class="ai-step" data-note="${esc(s.id)}">${esc(s.label)}</button>` : `<div class="ai-step">${esc(s.label)}</div>`);
+  return steps.length ? `<details class="ai-did"><summary>${did.length || steps.length} étape${(did.length || steps.length) > 1 ? 's' : ''}</summary>${steps.map(line).join('')}</details>` : '';
 }
 // what this answer proposed for the profile: it waits in « À valider », said under the answer
 function aiMore(n = 0) {
@@ -173,13 +199,16 @@ function aiSubmit() {
   if (!text || aiState.busy) return;
   aiInput.value = '';
   aiInput.style.height = 'auto';
+  // a demand the page wrote and left in the box is not his own words (lib/direct.js): it may prepare a card, never write
+  const said = text !== aiState.waiting;
   aiState.waiting = null;
-  aiAsk(text);
+  aiAsk(text, { said });
 }
 // a question asked from elsewhere in the page (« Interroge-moi » of a test, on the home page): the assistant opens
 // and answers, without touching what the user is typing in its box; not set up yet, or busy, the question waits in
 // the box (aiState.waiting) when it is empty or holds an older question put there the same way
 async function askAssistant(text) {
+  text = String(text).trim(); // as the box gives it back: aiSubmit tells it from the user's own words
   setPanel(true);
   setRightTab('ai');
   closeChats(); // the list of conversations steps aside: the question, its answer and the box must show
@@ -218,6 +247,8 @@ const SOURCE_KIND = {
   attachment: ['clip', 'Pièce jointe'], web: ['globe', 'Page web'],
 };
 function sourceChip(s) {
+  if (s.go?.set) return window.CortexAssistantMoney.offer();
+  if (s.kind === 'money') return `<button type="button" class="c-chip src" ${window.CortexAssistantMoney.attr(s)}>${icon('coin')}<span class="c-cut">${esc(s.label)}</span></button>`;
   const [ic, what] = SOURCE_KIND[s.kind] || SOURCE_KIND.note;
   const tip = s.url ? `${what}, ${s.url}` : s.kind === 'attachment' ? `${what} du mail « ${s.of || ''} »` : s.kind === 'note' ? prettyPath(s.id) : `${what}, ${s.label}`;
   const open = s.url ? `data-url="${esc(s.url)}"` : `data-note="${esc(s.id)}"`;
@@ -226,31 +257,46 @@ function sourceChip(s) {
 
 // an answer of the assistant, written in Markdown: nothing loads from the internet by itself (public/safe-html.js),
 // note names shown rather than full paths (the path stays in the tooltip)
+// (public/answer.js: the essential first, the rest folded). Gives back what goes below it: answers to click
 function fillAnswer(body, answer) {
-  body.innerHTML = neutralizeRemote(renderMarkdown(answer));
+  const parts = CortexAnswer.fill(body, answer, (md) => neutralizeRemote(renderMarkdown(md)));
   body.querySelectorAll('.wikilink').forEach((a) => {
     if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
       a.title = prettyPath(a.textContent);
       a.textContent = a.textContent.split('/').pop();
     }
   });
+  return parts;
+}
+// under an answer: the captures of the browser it shows, and the answers or the follow-up it offers (last one only)
+function answerExtras(bot, chatId, parts, shots = [], { last = true } = {}) {
+  bot.querySelector('.ans-extra')?.remove();
+  const html = shots.map((id) => CortexAnswer.shotHtml(chatId, id)).join('') + (last && parts ? CortexAnswer.sayHtml(parts) : '');
+  if (html) bot.querySelector('.ai-body').insertAdjacentHTML('afterend', `<div class="ans-extra">${html}</div>`);
 }
 
-async function aiAsk(text, { retry = false } = {}) {
+// said: typed or touched by the user, not written by the page: only such words may write at once (lib/direct-run.js)
+async function aiAsk(text, { retry = false, said = false } = {}) {
   const chatId = aiState.chatId;
   const log = $('#aiLog');
   if (log.querySelector('.ai-empty')) log.innerHTML = '';
+  log.querySelectorAll('.ans-acts').forEach((x) => x.remove()); // the answers offered to the question before
   log.insertAdjacentHTML('beforeend', `<div class="ai-msg user">${esc(text)}</div>`);
   const bot = document.createElement('div');
+  if (said) bot.dataset.said = '1';
   bot.className = 'ai-msg bot';
   bot.setAttribute('aria-busy', 'true'); // read once finished, not word by word
-  bot.innerHTML = '<div class="ai-steps"></div><div class="ai-body markdown"></div><div class="ai-doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div><div class="ai-sources"></div>';
+  bot.innerHTML = '<div class="ai-steps"></div><div class="ai-body markdown ans-box"></div><div class="ai-doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div><div class="ai-sources"></div>';
   log.appendChild(bot);
   const body = bot.querySelector('.ai-body');
   const doing = bot.querySelector('.ai-doing');
   const steps = [];
+  const shots = [];
+  // at the bottom before what was just drawn: the view follows it, however tall it is (a capture, the choices)
+  const follow = (draw) => { const low = aiFlow.scrollHeight - aiFlow.scrollTop - aiFlow.clientHeight < 120; draw(); aiStick(low); };
   const stick = () => aiStick(false);
   aiMore();
+  aiDirect.clear();
   if (!aiActions.length && aiCards.pile) { $('#aiActions').replaceChildren(); aiCards.pile = null; } // « Mail envoyé » : said long enough
   aiStick();
 
@@ -260,8 +306,7 @@ async function aiAsk(text, { retry = false } = {}) {
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
-    fillAnswer(body, answer);
-    stick();
+    follow(() => fillAnswer(body, answer));
   };
   const context = {
     note: aiState.useNote && state.current ? state.current.id : null,
@@ -281,7 +326,7 @@ async function aiAsk(text, { retry = false } = {}) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode, retry }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode, retry, said, cards: aiCardsSeen() }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
@@ -307,18 +352,20 @@ async function aiAsk(text, { retry = false } = {}) {
           if (!renderTimer) renderTimer = setTimeout(renderAnswer, 60);
         } else if (ev.type === 'tool') {
           needBreak = true;
-          if (ev.write) wrote = true;
-          steps.push({ label: ev.label, id: ev.id });
+          if (ev.write) { wrote = true; bot.dataset.wrote = '1'; }
+          if (!ev.quiet) steps.push({ label: ev.label, id: ev.id });
           doing.lastElementChild.textContent = ev.label;
           doing.hidden = false;
           stick();
         } else if (ev.type === 'tool_error') {
           steps.push({ label: ev.label, err: ev.message }); // said in French by Cortex
+        } else if (ev.type === 'shot') {
+          shots.push(ev.id);
         } else if (ev.type === 'sources') {
           bot.querySelector('.ai-sources').innerHTML = (ev.items || ev.ids.map((id) => ({ kind: 'note', id, label: id.split('/').pop() }))).map(sourceChip).join('');
         } else if (ev.type === 'error') {
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
-          aiShowError(bot, ev.message, { update: ev.code === 'update', again: ev.retry ? text : null }); // already said in French by Cortex
+          aiShowError(bot, ev.message, { update: ev.code === 'update', again: ev.retry ? text : null, said }); // already said in French by Cortex
           if (docClaude) docClaudeEnd();
         } else if (ev.type === 'done') {
           if (docClaude) docClaudeEnd();
@@ -328,16 +375,20 @@ async function aiAsk(text, { retry = false } = {}) {
   } catch (e) {
     // cut off: asked again only if nothing was written yet (a task added twice otherwise)
     if (e.name === 'AbortError') bot.insertAdjacentHTML('beforeend', AI_STOPPED);
-    else aiShowError(bot, CortexErrors.explain(e, { where: 'page' }).message + (wrote ? ' ' + CortexErrors.WROTE : ''), { title: answer.trim() ? 'La réponse s\'est coupée.' : 'L\'assistant n\'a pas répondu.', again: wrote ? null : text });
+    else aiShowError(bot, CortexErrors.explain(e, { where: 'page' }).message + (wrote ? ' ' + CortexErrors.WROTE : ''), { title: answer.trim() ? 'La réponse s\'est coupée.' : 'L\'assistant n\'a pas répondu.', again: wrote ? null : text, said });
   } finally {
     clearTimeout(renderTimer);
     if (answer) renderAnswer();
-    doing.remove();
-    bot.querySelector('.ai-steps').innerHTML = stepsHtml(steps);
+    follow(() => {
+      answerExtras(bot, chatId, answer && !bot.querySelector('.ai-error, .ai-stopped') ? CortexAnswer.parse(answer) : null, shots);
+      doing.remove();
+      bot.querySelector('.ai-steps').innerHTML = stepsHtml(steps);
+    });
     bot.removeAttribute('aria-busy');
     aiState.busy = false;
     aiState.asked = null; // the double-click guard of askAssistant holds only while that question is answered
     aiState.ctrl = null;
+    if (aiState.chatId === chatId) aiDirect.check(); // cut off: what was written is said there
     if (aiState.mode === 'chat' && aiState.chatId === chatId) rememberChat(); // kept by the server (lib/chats.js): back after a restart
     if (docClaude) docClaudeEnd(); // stopped, or the stream ended without 'done'
     drawAiSend();

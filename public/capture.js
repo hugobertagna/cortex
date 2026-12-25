@@ -82,13 +82,13 @@
   async function learn() {
     if (Date.now() - readAt < FRESH) return;
     readAt = Date.now();
-    let ctx = null;
-    try {
+    const asked = (async () => {
       const r = bridge ? await bridge.about() : { here: true };
-      ctx = r.here ? await A.context(call) : r;
-    } catch { /* no answer: a task and a note are always possible */ }
+      return r.here ? A.context(call) : r;
+    })().catch(() => null); // no answer: a task and a note are always possible
+    box.context(asked);
+    const ctx = await asked;
     if (!ctx || ctx.canEvent === null) readAt = 0; // asked again the next time
-    if (ctx) box.context(ctx);
   }
 
   function close() {
@@ -101,7 +101,7 @@
     close();
   });
   $('#capClose').addEventListener('click', close);
-  // shown again by the shortcut: the field ready, the date of today read again (the window stays open for days)
+  // shown again by the shortcut: the field ready, its day named as it is today (the window stays open for days)
   if (bridge) {
     bridge.onOpen(() => {
       say('');

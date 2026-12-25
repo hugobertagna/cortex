@@ -4,6 +4,8 @@
 // - La phrase remplit les champs que l'utilisateur n'a pas touchés (public/spend-parse.js) ; Entrée n'envoie jamais.
 // - Chaque saisie a un id, gardé tant qu'elle n'est pas partie (fenêtre fermée, erreur, réponse perdue) : le serveur
 //   s'en sert pour ne jamais l'ajouter deux fois.
+// - Ajoutée : s'il a un Tricount où écrire (`tricount` de GET /api/spending/form), « Ajouter au Tricount » est proposé ici
+//   (public/tricount-add.js, avec son propre clic) ; sinon la fenêtre se ferme, comme avant.
 // - La photo du ticket part après la dépense : refusée, la dépense est ajoutée, l'écran le dit et propose de réessayer.
 (function (root) {
   'use strict';
@@ -46,6 +48,10 @@
   <div class="spa-after" hidden>
     <p><b>La dépense est dans Mes Dépenses.</b> <span class="spa-why" role="alert"></span></p>
     <div class="spa-acts"><button type="button" class="spa-btn" data-spa="done">Terminer sans photo</button><button type="button" class="spa-btn" data-spa="gallery">Choisir une autre image</button><button type="button" class="spa-btn spa-go" data-spa="again">Réessayer</button></div>
+  </div>
+  <div class="spa-next" hidden>
+    <p role="status"></p>
+    <div class="spa-acts"><button type="button" class="spa-btn" data-spa="end">Terminé</button><button type="button" class="spa-btn spa-go">Ajouter au Tricount</button></div>
   </div>`;
 
   /**
@@ -67,6 +73,7 @@
     let touched = new Set(); // les champs remplis par l'utilisateur : la phrase ne les change plus
     let busy = false;
     let sent = false; // la dépense est partie, il reste sa photo
+    let made = null; // sa dépense dans Mes Dépenses : ce que « Ajouter au Tricount » ouvre
 
     const today = () => Parse.ymd(new Date());
     const say = (text) => { const p = $('.spa-msg'); p.textContent = text || ''; p.hidden = !text; };
@@ -104,6 +111,8 @@
     function reset() {
       id = newId();
       sent = false;
+      made = null;
+      $('.spa-next').hidden = true;
       touched = new Set();
       form.reset();
       setPhoto(null);
@@ -144,9 +153,15 @@
       return list;
     }
     function finish(text, ms) {
-      host.toast(text, ms);
+      const from = data.tricount && made;
       reset();
-      host.close();
+      if (!from) { host.toast(text, ms); host.close(); return; }
+      $('.spa-next p').textContent = `${text}.`;
+      $('.spa-next .spa-go').dataset.triAdd = `spend:${from}`;
+      form.hidden = true;
+      $('.spa-next').hidden = false;
+      host.show();
+      $('.spa-next [data-spa=end]').focus();
     }
     async function sendPhoto() {
       const failed = (why) => {
@@ -177,6 +192,7 @@
         text = !r.already ? `« ${f.desc} » ajoutée à Mes Dépenses`
           : r.differs ? `Elle était déjà partie : « ${e.desc} », ${View.euro(e.amount)}. Corrige-la dans Mes Dépenses.`
             : `« ${f.desc} » était déjà dans Mes Dépenses : rien n'est parti deux fois.`;
+        if (!r.already) made = e.id || null;
         host.changed();
         if (photo) {
           sent = true;
@@ -235,6 +251,7 @@
     $('.spa-pic img').addEventListener('error', (e) => { e.target.hidden = true; }); // un format que ce navigateur ne montre pas
     for (const f of box.querySelectorAll('[data-spa-file]')) f.addEventListener('change', () => { const file = f.files[0]; f.value = ''; pick(file); });
     box.addEventListener('click', (e) => {
+      if (e.target.closest('[data-tri-add]')) { reset(); host.close(); return; } // public/tricount-add.js ouvre la sienne
       if (e.target.closest('[data-sp-same]')) { if (!busy) finish('Rien n\'est ajouté : elle est déjà dans Mes Dépenses', 3000); return; }
       const act = e.target.closest('[data-spa]')?.dataset.spa;
       if (!act) return;
@@ -243,12 +260,14 @@
       else if (act === 'camera' || act === 'gallery') $(`[data-spa-file="${act}"]`).click();
       else if (act === 'nophoto') setPhoto(null);
       else if (act === 'clear') { reset(); el.phrase.focus(); } else if (act === 'again') retryPhoto();
-      else if (act === 'done') { reset(); host.close(); }
+      else if (act === 'done') finish('La dépense est dans Mes Dépenses, sans photo', 3000);
+      else if (act === 'end') { reset(); host.close(); }
     });
 
     reset();
     return {
       open() {
+        if (!$('.spa-next').hidden) reset(); // une autre dépense
         if (!sent && !busy && !touched.has('date')) fromPhrase(); // rouverte un autre jour
         load();
         if (!sent) el.phrase.focus();

@@ -1,4 +1,4 @@
-/* L'écran Argent (docs/refonte/DESIGN.md) : le mois, le compte jour par jour et la carte de l'opération choisie. Lignes :
+/* L'écran Argent (docs/refonte/DESIGN.md) : le chiffre du mois, une question à la fois et le compte jour par jour. Lignes :
    public/spend-account.js, sur le PC (public/app/account.js) et le téléphone (m-spending.css) ; cartes : spending.css. */
 .money { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: money / inline-size; } .money > * { flex: 1; min-width: 0; min-height: 0; }
 .money-pane { overflow: auto; }
@@ -9,29 +9,26 @@
 .ac-find { cursor: text; } .ac-find input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; outline: none; /* le contour est celui de .ac-find */ }
 .ac-find input::placeholder { color: var(--fg2); opacity: 1; } .ac-find:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } .ac-find:focus-within kbd { display: none; }
 .money-tabs button[aria-selected="true"] { background: var(--st-tile); }
-.money-open { margin-left: auto; flex: none; background: var(--st-tile); text-decoration: none; } .layout:not([data-screen="spend"]) .money-open { display: none; }
-.layout[data-screen="spend"] .money-open:not(.hidden) ~ .pending-btn { margin-left: 0; }
+.money-open { margin-left: auto; flex: none; background: var(--st-tile); text-decoration: none; } .layout:not([data-screen="spend"][data-money="spend"]) .money-open { display: none; /* ailleurs : dans « Plus » */ }
+.layout[data-screen="spend"][data-money="spend"] .money-open:not(.hidden) ~ .pending-btn { margin-left: 0; }
 
-/* trois colonnes, puis deux sans le mois, puis une */
-.sorts.ac { grid-template-columns: minmax(0, 1fr) minmax(340px, 390px); }
-.sorts.ac.has-month { grid-template-columns: minmax(230px, 280px) minmax(0, 1fr) minmax(340px, 390px); }
-.ac .sorts-list { grid-column: auto; container: compte / inline-size; } .ac .sorts-list .c-th { flex-wrap: wrap; gap: 2px 8px; padding: 10px 10px 6px 18px; } .ac .sorts-list h2 { flex: none; margin-right: auto; }
-.ac .c-tabs { flex-wrap: wrap; order: 2; margin-left: -11px; } .ac-tools { display: flex; }
-@container compte (min-width: 640px) { .ac .c-tabs:not(:has(#spTab-else)) { order: 0; margin-left: 0; } .ac .c-tabs:not(:has(#spTab-else)) button { padding: 0 8px; } }
-.ac .sorts-stage { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); padding: 12px 22px 0; justify-items: stretch; } .ac .sorts-pile { width: 100%; }
+/* le chiffre et la question d'abord, la liste à côté ; dessous quand c'est étroit */
+.sorts.ac { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); }
+.ac .sorts-list { container: compte / inline-size; } .ac .sorts-list .c-th { padding: 10px 10px 6px 18px; } #acPlus { min-height: 34px; }
+.ac .c-tabs { flex: 1 1 0; flex-wrap: wrap; margin-left: -11px; } .ac .c-tabs button { padding: 0 9px; }
+.ac .sorts-stage { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); padding: 12px 12px 0; justify-items: stretch; } .ac .sorts-pile { padding: 0 10px; } .ac .sorts-stage > :is(.sorts-say, .sl) { padding: 0 0 10px; } .ac .sorts-stage > .sorts-say:empty { padding: 0; } .ac .sorts-pile { width: 100%; }
 .ac .sorts-stage .c-card { padding: 6px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; } .ac .sorts-stage .c-pile > .under { display: none; }
+#spAdded { --ad-bg: var(--st-well); --ad-fg: var(--fg); --ad-ok: var(--ok); --ad-ok-fg: var(--st-tile); --ad-bad: var(--late); } #spAdded.show { margin: 4px 0 12px; }
 .ac .sorts-pile .sp-acts { margin: 0; padding: 10px 0 18px; border-radius: 0; }
 /* le bouton principal large, « Ignorer » à côté, l'autre réponse dessous */
 .ac .sp-acts .c-grow { display: none; } .ac .sp-acts .c-b { min-height: 46px; } .ac .sp-acts .main { order: 1; flex: 1 1 0; } .ac .sp-acts .text { order: 2; } .ac .sp-acts .c-b:not(.main, .text) { order: 3; flex: 1 1 100%; } .ac .sp-acts:not(:has(.main)) .c-b:not(.text) { order: 1; flex: 1 1 0; }
 .ac .c-pos { margin-bottom: 4px; min-height: 36px; }
-@container money (max-width: 1060px) { .sorts.ac.has-month { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); } .ac-month { display: none; } }
-@container money (max-width: 680px) { .sorts.ac, .sorts.ac.has-month { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
+@container money (max-width: 760px) { .sorts.ac { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
 
-/* ---------- le mois ---------- */
-.ac-month { padding: 12px 18px 18px; overflow: auto; } .ac-mo { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px 6px; }
-.ac-mo-n { font-size: 15.5px; font-weight: 650; color: var(--fg); } .ac-mo .c-ib:disabled { opacity: .35; cursor: default; background: none; }
-.ac-wait { display: grid; gap: 4px; width: 100%; margin-top: 18px; padding: 12px 14px; border: 0; border-radius: var(--r-card); background: var(--st-well); color: var(--fg2); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
-.ac-wait:hover { background: var(--sel); } .ac-wait b { color: var(--fg); font-weight: 650; }
+/* ---------- le seul grand chiffre, puis « rien à faire » en une ligne ---------- */
+.ac-ink { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 84px; margin: 0 0 12px; padding: 12px 18px; border-radius: 22px; color: var(--on-ink); background-color: var(--ink); } .ac-ink span { display: block; color: var(--on-ink2); font-size: 14px; } .ac-ink b { display: block; margin-top: 4px; font: 600 32px/1.1 var(--num); font-variant-numeric: tabular-nums; }
+.ac-ink small { flex: 1 0 100%; margin-top: -6px; color: var(--on-ink2); font-size: 13px; }
+.ac-calm { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 0 16px; font-size: 15px; color: var(--fg2); } .ac-calm .i { flex: none; width: 18px; height: 18px; color: var(--ok); }
 
 /* ---------- les lignes, jour par jour ---------- */
 .ac-day { content-visibility: auto; contain-intrinsic-size: auto 150px; padding: 0 8px 8px; } .ac-dt { margin: 0; padding: 8px 10px 4px; font-size: 13px; font-weight: 650; color: var(--fg2); }
@@ -41,18 +38,26 @@
 .ac-t { min-width: 0; } .ac-t b { display: block; font-size: 14.5px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-t small { display: flex; align-items: center; gap: 5px; margin-top: 1px; color: var(--fg2); font-size: 13px; line-height: 18px; } .ac-t small > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ac-t small .i { flex: none; width: 15px; height: 15px; color: var(--ok); }
 .ac-amt { text-align: right; font: 600 15.5px/20px var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; } .ac-amt.in { color: var(--ok); }
-.ac-row.has-act .ac-ln { min-height: 74px; grid-template-columns: 40px minmax(0, 1fr) minmax(104px, auto); } .ac-row.has-act .ac-amt { align-self: start; padding-top: 1px; } .ac-row.off :is(.ac-t b, .ac-amt) { color: var(--fg2); font-weight: 500; }
+.ac-row.has-act .ac-ln { min-height: 74px; grid-template-columns: 40px minmax(0, 1fr) minmax(104px, auto); } .ac-row.has-act .ac-amt { align-self: start; padding-top: 1px; }
+/* toute la liste : une ligne à ranger le dit en mots, ses boutons viennent avec la souris ou le clavier (toucher la ligne ouvre sa question) */
+.quiet .has-act .ac-t small::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); } .quiet .has-act .ac-ln { min-height: 62px; } .quiet .has-act:not(.has-cat) .ac-amt { align-self: center; padding-top: 0; } .quiet .has-act .ac-add { top: 14px; right: 118px; bottom: auto; }
+/* caché, jamais transparent : un bouton qu'on ne voit pas ne doit rien envoyer */
+.quiet .has-act:not(:hover, :focus-within) :is(.ac-add, button.ac-cat) { visibility: hidden; } .quiet .has-cat:not(:hover, :focus-within) .ac-t small { visibility: visible; }
+@media (hover: none) { .quiet .has-act :is(.ac-add, button.ac-cat) { display: none; } .quiet .has-cat .ac-t small { visibility: visible !important; } } .ac-row.off :is(.ac-t b, .ac-amt) { color: var(--fg2); font-weight: 500; }
 .ac-add { position: absolute; right: 10px; bottom: 8px; min-height: 32px; padding: 0 12px; font-size: 13px; } .ac-add .i { width: 15px; height: 15px; } .ac-row:has(> .cur) .ac-add { background: var(--st-tile); } .ac-row:has(> .cur) .ac-add:hover { background: var(--st-well); }
 .ac-else { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); min-height: 44px; margin: 0 8px 6px; padding: 8px 10px; border: 0; border-radius: var(--r-ctl); background: var(--st-well); color: var(--fg); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; } .ac-else:hover { background: var(--sel); } .ac-else .i { flex: none; width: 16px; height: 16px; color: var(--fg2); }
-.ac .sorts-scroll .c-void { padding-top: 12vh; } .ac .sorts-scroll .c-void .c-b { grid-area: auto; } .ac .sorts-scroll .c-void > .i { width: 30px; height: 30px; color: var(--accent); } .bk-loose { padding-bottom: 6px; } .bk-loose .bk-link { padding-left: 0; }
+.ac .sorts-scroll .c-void { padding-top: 12vh; } .ac .sorts-scroll .c-void .c-b { grid-area: auto; } .ac .sorts-scroll .c-void > .i { width: 30px; height: 30px; color: var(--accent); }
+
+/* en cours à la banque : à lire, rien à toucher */
+.ac-soon { content-visibility: visible; margin: 0 8px 10px; padding: 0 0 4px; border-radius: var(--r-card); background: var(--st-well); } .ac-soon p { margin: 0; padding: 0 10px 4px; font-size: 13px; line-height: 18px; color: var(--fg2); }
+.ac-soon .ac-ln { cursor: default; } .ac-soon .ac-row:hover { background: none; } .ac-soon .ac-dot { background: var(--st-tile); color: var(--fg2); } .ac-soon .ac-dot .i { width: 18px; height: 18px; }
 
 /* les filtres et la dernière lecture, au-dessus des lignes */
-.ac-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 14px 8px 18px; } .ac-bar:not(:has(select, button)) { display: none; }
+.ac-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 10px 8px 18px; } .ac-bar.hidden { display: none; } .ac-bar .ac-filters { flex: 1 0 100%; } .ac-bar .ac-filters:is(.hidden, :empty) { display: none; }
 .ac-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; } .ac-filters[hidden] { display: none; }
 .ac-sel { appearance: none; min-height: 34px; max-width: 200px; padding: 4px 30px 4px 12px; border: 0; border-radius: var(--r-ctl); background: var(--st-well) no-repeat right 12px center / 9px 6px linear-gradient(transparent, transparent); color: var(--fg); font-size: 13.5px; font-weight: 550; text-overflow: ellipsis; cursor: pointer; } .ac-sel option { background: var(--st-tile); color: var(--fg); } .ac-sel:hover { background-color: var(--sel); }
 .ac-filters { --chev: conic-gradient(from -45deg at 50% 100%, var(--fg2) 90deg, transparent 0); } .ac-sel { background-image: var(--chev); }
-.ac-read { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: auto; color: var(--fg2); font-size: 13px; } .ac-read:empty { display: none; } .ac-when small { display: block; font-size: 12.5px; } .ac-read .c-b { min-height: 32px; padding: 0 12px; font-size: 13px; } .ac-read .c-b small { color: var(--fg2); font-size: inherit; font-weight: 500; }
-.ac-bar:has(.ac-end) .ac-read { flex: 1 1 100%; } .ac-end { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; color: var(--fg); } .ac-end .i { flex: none; width: 16px; height: 16px; color: var(--warn); }
+.ac-read { padding: 0 14px 8px 18px; font-size: 13.5px; } .ac-read:empty { display: none; } .ac-end { display: flex; align-items: center; gap: 8px; } .ac-end .i { flex: none; width: 16px; height: 16px; color: var(--warn); }
 .ac-total { margin: 0; padding: 6px 18px 8px; color: var(--fg2); font-size: 13.5px; } .ac-total b { color: var(--fg); font-weight: 650; }
 /* la catégorie d'une ligne, à la place de son texte */
 .ac-row.has-cat .ac-t small { visibility: hidden; } .ac-row.has-cat .ac-ln { align-items: start; padding-top: 14px; }

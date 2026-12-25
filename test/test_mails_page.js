@@ -363,7 +363,7 @@ const ms = http.createServer((req, res) => {
     {
       const promo = id('Promo');
       srv.accounts.running.set('g1', {});
-      const busy = await post('/api/mail/tidy', { id: promo, op: 'archive' });
+      const busy = await post('/api/mail/tidy', { id: promo, op: 'read' });
       srv.accounts.running.delete('g1');
       assert.deepStrictEqual([busy.status, busy.busy], [409, true], 'synchro en cours');
       assert.ok((await list()).items.some((x) => x.id === promo), 'rien n\'a bougé');
@@ -393,6 +393,56 @@ const ms = http.createServer((req, res) => {
       assert.match((await post('/api/mail/tidy', { id: id('Vieux'), op: 'trash' })).error, /Reconnecte ton compte Outlook/);
     }
 
+    // ---------- rangé pendant que la boîte se synchronise : le serveur le fait dès qu'elle est libre, une fois ----------
+    // la page peut être partie : rien n'attend sa seconde demande
+    const heldSync = () => { // une synchro en cours, finie quand on le dit
+      const real = srv.accounts.deps.mail;
+      let go;
+      const gate = new Promise((r) => { go = r; });
+      srv.accounts.deps.mail = { ...real, syncMail: async (o) => { await gate; return real.syncMail(o); } };
+      const end = srv.accounts.sync('g1');
+      return () => { srv.accounts.deps.mail = real; go(); return end; };
+    };
+    const match = id('Match');
+    const shows = async (q = '') => (await list(q)).items.some((x) => x.id === match);
+    {
+      const ops = [];
+      const real = srv.accounts.deps.outbox;
+      let refuse = null;
+      srv.accounts.deps.outbox = { ...real, tidyImap: async (o) => { ops.push(o.op); if (refuse) throw new Error(refuse); return { done: 1 }; } };
+      assert.ok(await shows());
+      let free = heldSync();
+      for (let i = 0; i < 2; i++) assert.deepStrictEqual(await post('/api/mail/tidy', { id: match, op: 'archive' }), { status: 200, ok: true, op: 'archive', later: true });
+      assert.deepStrictEqual([await shows(), await shows('?all=1'), ops.length], [false, true, 0], 'parti pour l\'utilisateur, la boîte pas encore touchée');
+      await free();
+      assert.deepStrictEqual([ops, srv.vault.items.get(match).mail.archived], [['archive'], true], 'fait, une seule fois');
+      await srv.accounts.sync('g1');
+      assert.strictEqual(ops.length, 1, 'rien de plus à la synchro suivante');
+
+      // la boîte refuse alors que plus personne n'attend : redit à l'ouverture suivante, jamais réessayé seul
+      refuse = 'connect ECONNREFUSED 127.0.0.1:993';
+      free = heldSync();
+      assert.strictEqual((await post('/api/mail/tidy', { id: match, op: 'trash' })).later, true);
+      assert.strictEqual(await shows('?all=1'), false);
+      await free();
+      await srv.accounts.sync('g1');
+      assert.deepStrictEqual(ops, ['archive', 'trash']);
+      assert.strictEqual((await post('/api/mail/tidy', { id: match, op: 'read' })).status, 400, 'la boîte refuse toujours');
+      refuse = null;
+      assert.strictEqual((await post('/api/mail/tidy', { id: match, op: 'read' })).status, 200, 'marqué lu : le refus reste à dire');
+      const { undone } = await list();
+      assert.deepStrictEqual(undone.map((u) => [u.id, u.op, u.subject]), [[match, 'trash', 'Match']]);
+      assert.ok(undone[0].why && !/ECONN|127\.0/.test(undone[0].why), undone[0].why);
+      assert.strictEqual(await shows('?all=1'), true, 'toujours là');
+      assert.strictEqual((await (await fetch(srv.url + '/api/mails', { headers: { 'X-Cortex-Chat': 'c' } })).json()).undone, undefined, 'pas pour l\'assistant');
+      await post('/api/mail/tidy/seen', { id: match });
+      assert.deepStrictEqual((await list()).undone, [], 'vu : plus redit');
+      srv.accounts.deps.outbox = real;
+      // Cortex arrêté avant la fin de la synchro : gardé sur le disque
+      heldSync();
+      assert.strictEqual((await post('/api/mail/tidy', { id: match, op: 'trash' })).later, true);
+    }
+
     // ---------- Cortex redémarre ----------
     {
       const sent = smtp.mails.length;
@@ -410,6 +460,10 @@ const ms = http.createServer((req, res) => {
       for (const key of [doubt, cut]) assert.strictEqual((await post('/api/mail/reply', { id: rdv, once: key, body: 'Coupé' })).unsure, true);
       assert.strictEqual(smtp.mails.length, sent);
       assert.ok(!(await list('?box=o1')).items.length, 'archivé, même après un redémarrage');
+      await srv.accounts.sync('g1');
+      await until(() => !srv.vault.items.has(match), 'mis à la corbeille après le redémarrage');
+      const trash = imap.getMailbox('[Gmail]/Corbeille').messages.filter((x) => String(x.raw).includes('<m1@club.fr>'));
+      assert.strictEqual(trash.length, 1, 'dans la corbeille de la boîte, une fois');
     }
   } finally { stop(); }
 

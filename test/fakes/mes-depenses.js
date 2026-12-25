@@ -22,7 +22,7 @@ function fakeApp() {
     list: null, // ce que rend GET /api/expenses à la place de la liste
     arrive: null,
     bank: true, // false : une appli d'avant cette route (404)
-    shops: [], // [{ word, name, category, share }] : ce que l'appli sait des marchands
+    shops: [], // [{ word, name, category, share, with }] : ce que l'appli sait des marchands
     refs: {}, // référence de la banque → id de la dépense
     failAt: 0, // au n-ième lien : 429, une fois
     links: 0, // dépenses reliées par linkTo
@@ -36,7 +36,7 @@ function fakeApp() {
     const shop = db.shops.find((x) => o.label.toLowerCase().includes(x.word));
     const base = (state, e, linked = false) => ({
       ref: o.ref, state, ...(e ? { expenseId: e.id, linked, existing: { desc: e.desc, date: e.date, amount: e.amount, category: e.category } } : {}),
-      suggestion: { desc: shop?.name || o.label.replace(/^(ACHAT CB|PRELEVEMENT DE|VIREMENT (DE|A)( (MLE|MR|MME|M))?) | \d\d\.\d\d\.\d\d.*$| REF :.*$/g, '').toLowerCase().replace(/(^| )[a-z]/g, (x) => x.toUpperCase()).slice(0, 60) || 'Opération', date: day, category: shop?.category || (o.amount > 0 ? 'Revenus' : null), sure: Boolean(shop) && state === 'new', why: shop ? [] : ['marchand inconnu'], myShare: shop?.share ? Math.abs(o.amount) / shop.share : null, sharedWith: '' },
+      suggestion: { desc: shop?.name || o.label.replace(/^(ACHAT CB|PRELEVEMENT DE|VIREMENT (DE|A)( (MLE|MR|MME|M))?) | \d\d\.\d\d\.\d\d.*$| REF :.*$/g, '').toLowerCase().replace(/(^| )[a-z]/g, (x) => x.toUpperCase()).slice(0, 60) || 'Opération', date: day, category: shop?.category || (o.amount > 0 ? 'Revenus' : null), sure: Boolean(shop) && state === 'new', why: shop ? [] : ['marchand inconnu'], myShare: shop?.share ? Math.abs(o.amount) / shop.share : null, sharedWith: shop?.with || '' },
     });
     if (db.refs[o.ref]) return base('known', db.expenses.find((e) => e.id === db.refs[o.ref]), true);
     const like = db.expenses.filter((e) => Math.round(e.amount * 100) === Math.round(Math.abs(o.amount) * 100) && days(e.date, day) <= 10 && !Object.values(db.refs).includes(e.id) && !taken.has(e.id));
@@ -121,7 +121,7 @@ function fakeApp() {
         }
         if (!b.desc || !/^\d{4}-\d\d-\d\d$/.test(b.date) || String(b.note || '').length > 280) return no(400, 'invalid');
         if (b.category !== 'Revenus' && !db.categories.some((c) => c.name === b.category)) return no(400, 'unknown_category');
-        if (b.category !== 'Virements internes' && (b.amount > 0) !== (b.category === 'Revenus')) return no(400, 'wrong_category');
+        if (b.category !== 'Virements internes' && (b.amount > 0) !== ['Revenus', 'Remboursements reçus'].includes(b.category)) return no(400, 'wrong_category');
         const seen = look(b);
         if (seen.expenseId && !(b.notSameAs || []).includes(seen.expenseId)) return no(409, 'looks_known', { state: seen.state, expenseId: seen.expenseId, linked: false, existing: seen.existing });
         const e = { id: 'x' + ++n, desc: b.desc, note: b.note || '', amount: Math.abs(b.amount), category: b.category, date: b.date, myShare: b.myShare ?? null, sharedWith: b.sharedWith || '', eventId: null };

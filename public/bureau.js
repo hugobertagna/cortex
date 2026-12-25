@@ -1,8 +1,8 @@
 // public/bureau.html : la vue du Chrome du serveur (noVNC, servi par Cortex), pensée pour le téléphone. Tu touches un
 // champ dans l'image : le clavier du téléphone s'ouvre sur le champ du bas (Bitwarden peut remplir, mode 🔒) et chaque
 // changement est retapé à distance. Un doigt qui glisse fait défiler la page, pincer agrandit le site, ← ⟳ et 🌐 sont
-// les boutons du navigateur. Ouverte depuis une carte « Connexion » du téléphone (?a=carte&c=conversation),
-// « C'est fait » ramène à la conversation, qui reprend seule.
+// les boutons du navigateur. Ouverte depuis une carte « Connexion » (?a=carte&c=conversation, v=1 : le mode vocal, pc=1 : la
+// page du PC), elle ouvre la page de connexion du site, et « C'est fait » ramène à la conversation, qui reprend seule.
 import RFB from '/vendor/novnc/core/rfb.js';
 import keysymdef from '/vendor/novnc/core/input/keysymdef.js';
 import { typed, keysFor, backTo, asScroll } from '/bureau-keys.js';
@@ -13,7 +13,7 @@ const state = (t, cls = '') => { $('state').textContent = t; $('state').classNam
 const veil = (t) => { $('veil').textContent = t || ''; $('veil').hidden = !t; };
 const KEY = {
   Return: [0xff0d, 'Enter'], Tab: [0xff09, 'Tab'], BackSpace: [0xff08, 'Backspace'], Escape: [0xff1b, 'Escape'],
-  Left: [0xff51, 'ArrowLeft'], F5: [0xffc2, 'F5'], L: [0x6c, 'KeyL'], Alt: [0xffe9, 'AltLeft'], Ctrl: [0xffe3, 'ControlLeft'],
+  Left: [0xff51, 'ArrowLeft'], Delete: [0xffff, 'Delete'], T: [0x74, 'KeyT'], F5: [0xffc2, 'F5'], L: [0x6c, 'KeyL'], Alt: [0xffe9, 'AltLeft'], Ctrl: [0xffe3, 'ControlLeft'],
 };
 const params = new URLSearchParams(location.search);
 const fromCard = Boolean(params.get('a'));
@@ -53,7 +53,7 @@ async function connect() {
   rfb.focusOnClick = false; // le clavier vient du champ du bas, jamais du canevas (qui ne l'ouvre pas sur iPhone)
   rfb.resizeSession = false;
   fit(fitted);
-  rfb.addEventListener('connect', () => { wait = 1000; state('Connecté', 'ok'); veil(''); });
+  rfb.addEventListener('connect', () => { wait = 1000; state('Connecté', 'ok'); veil(''); openSite(); });
   rfb.addEventListener('disconnect', () => {
     if (leaving) return;
     state('Coupé · reconnexion…', 'ko');
@@ -67,6 +67,39 @@ async function connect() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && $('state').classList.contains('ko')) { wait = 1000; connect(); }
 });
+
+// ---------- le bon onglet : la page de connexion du site, une fois par carte ----------
+// Son adresse vient de la carte, relue chez Cortex, jamais de l'adresse de cette page : un lien piégé n'ouvre rien ici.
+// Un nouvel onglet : celui de l'assistant garde sa page. Un code, une vérification : c'est sa page à lui qu'il faut voir.
+const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+async function readCard() {
+  try {
+    const j = await (await fetch('/api/actions?chat=' + encodeURIComponent(params.get('c') || ''))).json();
+    return j.actions.find((x) => x.id === params.get('a') && x.type === 'site_login') || null;
+  } catch { return null; }
+}
+const DONE = 'cortexDesk:' + params.get('a');
+const opened = { get() { try { return sessionStorage.getItem(DONE); } catch { return null; } }, set() { try { sessionStorage.setItem(DONE, '1'); } catch { /* navigation privée */ } } };
+let opening = false;
+async function openSite() {
+  if (!fromCard || opening || opened.get()) return;
+  opening = true;
+  const a = await readCard();
+  const mine = rfb;
+  if (a?.url && !a.need) {
+    veil('J\'ouvre la page de connexion…');
+    combo(KEY.Ctrl, KEY.T);
+    await pause(500); // l'onglet neuf, son adresse prête à être tapée
+    if (rfb === mine && $('state').classList.contains('ok') && !leaving) {
+      opened.set();
+      for (const sym of keysFor(a.url, keysymdef)) rfb.sendKey(sym);
+      press(KEY.Delete); // ce que Chrome propose à la suite de l'adresse
+      press(KEY.Return);
+      veil('');
+    }
+  }
+  opening = false;
+}
 
 // ---------- l'affichage : ajusté à l'écran, ou zoom 1:1 où l'on glisse pour se déplacer (un toucher reste un clic) ----------
 let fitted = true;

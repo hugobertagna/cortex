@@ -11,6 +11,7 @@ const ml = {
   items: [], boxes: [], box: '', next: null, loaded: false, loading: false, error: null, stale: false, seq: 0, timer: null,
   out: new Map(), // mails qui quittent la liste : id → { op, asking } ; revenus si la boîte refuse
   arch: { ids: [], timer: null, opened: null }, // archivés depuis moins de cinq secondes
+  undone: [], // archivés ou jetés, mais la boîte a refusé quand plus aucune page n'était là pour le dire : { id, op, why, subject }
   shown: null, drafts: null, live: new Map(),
 };
 const mailWait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,6 +46,7 @@ async function loadMails({ more = false, quiet = false } = {}) {
     let list = [];
     let next = more ? ml.next : null;
     let boxes;
+    let undone;
     do {
       const q = new URLSearchParams({ limit: String(more ? 50 : Math.min(100, Math.max(50, want - list.length))) });
       if (ml.box) q.set('box', ml.box);
@@ -54,9 +56,10 @@ async function loadMails({ more = false, quiet = false } = {}) {
       list = list.concat(r.items || []);
       next = r.next || null;
       boxes = r.boxes || [];
+      undone = r.undone || [];
     } while (next && list.length < want);
     const seen = new Set(keep.map((x) => x.id));
-    Object.assign(ml, { items: keep.concat(list.filter((x) => !seen.has(x.id))), next, boxes, loaded: true, error: null });
+    Object.assign(ml, { items: keep.concat(list.filter((x) => !seen.has(x.id))), next, boxes, undone, loaded: true, error: null });
   } catch (e) {
     if (seq !== ml.seq) return;
     if (e.status === 404 && ml.box) { ml.box = ''; ml.items = []; ml.loading = false; return loadMails(); } // boîte retirée depuis
@@ -114,6 +117,7 @@ function drawMails() {
   $('#mlBox').hidden = ml.boxes.length < 2;
   $('#mlBox span').textContent = b ? b.user || b.label : 'Toutes les boîtes';
   drawMailSay();
+  if (screenState.name === 'mails') drawVoid(); // « … s'ouvre ici », dès qu'il y a une boîte
 }
 // la ligne du mail ouvert, et l'arrêt de tabulation : une seule ligne dans l'ordre du clavier
 function markMail(focused = null) {
@@ -134,9 +138,11 @@ function markMail(focused = null) {
 // une boîte à réparer, ou la liste qui ne se lit pas
 function drawMailSay() {
   const bad = CortexErrors.troubles(accState.list).filter((t) => ml.boxes.some((b) => b.id === t.id));
-  const row = (text, act, label, id = '') => `<div class="c-say bad">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-ml="${act}" data-id="${esc(id)}">${label}</button></div>`;
+  const row = (text, act, label, id = '', more = '') => `<div class="c-say bad">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-ml="${act}" data-id="${esc(id)}">${label}</button>${more}</div>`;
   const html = (ml.error ? row(`<b>Liste pas à jour.</b> ${esc(ml.error)}.`, 'retry', 'Réessayer') : '')
-    + bad.map((t) => row(`<b>${esc(t.label)}</b> ${esc(t.text)}`, t.action, { reconnect: 'Reconnecter', renew: 'Réparer', sync: 'Réessayer' }[t.action], t.id)).join('');
+    + ml.undone.filter((u) => !ml.out.has(u.id)).map((u) => row(`<b>${u.op === 'archive' ? 'Pas archivé' : 'Pas mis à la corbeille'} : « ${esc(u.subject)} ».</b> ${esc(u.why)}`, 'tidy', 'Réessayer', u.id, `<button type="button" class="c-b text" data-ml="seen" data-id="${esc(u.id)}">Fermer</button>`)).join('')
+    + bad.map((t) => [t, cortexNeeds.about('account:' + t.id)]).filter(([, n], i, all) => !n || all.findIndex(([, x]) => x === n) === i) // les mots de l'accueil, une cause une fois
+      .map(([t, n]) => row(n ? `<b>${esc(n.say)}.</b> ${esc(n.why)}` : `<b>${esc(t.label)}</b> ${esc(t.text)}`, t.action, n?.button || { reconnect: 'Reconnecter', renew: 'Changer le mot de passe', sync: 'Réessayer' }[t.action], t.id)).join('');
   if (html !== ml.said) $('#mlSay').innerHTML = ml.said = html; // inchangé : rien n'est redessiné, un clic en cours et le focus restent
 }
 $('#viewMails').addEventListener('click', async (e) => {
@@ -150,7 +156,8 @@ $('#viewMails').addEventListener('click', async (e) => {
   else if (act === 'accounts') openAccounts();
   else if (act === 'reconnect') reconnectAccount(id);
   else if (act === 'renew') renewAccount(id);
-  else if (act === 'sync') { b.disabled = true; api('/api/accounts/sync', { method: 'POST', body: { id } }).catch(toastError).finally(() => { b.disabled = false; }); } else if (act === 'find') openSwitcher({ kind: 'mails' });
+  else if (act === 'tidy') { const { op } = undoneSeen(id); await hideMail(id, op); await tidyMail(id, op); } else if (act === 'seen') { undoneSeen(id); drawMailSay(); $('#mailsTitle').focus(); }
+  else if (act === 'sync') cortexNeeds.repair('sync', cortexNeeds.about('account:' + id)?.id || 'account:' + id, b); else if (act === 'find') openSwitcher({ kind: 'mails' });
 });
 $('#mlList').addEventListener('dblclick', (e) => { const row = e.target.closest('.ml'); if (row) keepTab(row.dataset.id, { later: true }); });
 $('#mlList').addEventListener('scroll', (e) => { const l = e.target; if (ml.next && l.scrollTop + l.clientHeight > l.scrollHeight - 400) loadMails({ more: true }); });
@@ -268,10 +275,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- ranger : archiver (cinq secondes pour annuler), corbeille, lu ----------
-// une boîte en cours de synchronisation : deux nouveaux essais, puis l'erreur
+// une boîte en cours de synchronisation : le serveur archive ou jette dès qu'elle est libre (lib/tidy-later.js) ; sinon deux
+// nouveaux essais, puis l'erreur. La demande arrive même si la page se ferme juste après
 async function askTidy(id, op) {
   for (let busy = 0; ; busy++) {
-    try { return await api('/api/mail/tidy', { method: 'POST', body: { id, op } }); } catch (e) {
+    try { return await api('/api/mail/tidy', { method: 'POST', body: { id, op }, keepalive: true }); } catch (e) {
       if (!e.data?.busy || busy >= 2) throw e;
       await mailWait(MAIL_WAIT.busy);
     }
@@ -282,6 +290,13 @@ function canTidy(id) {
   if (!b || b.tidy) return true;
   toast(b.type === 'outlook' ? `Cortex ne sait pas ranger ${b.label} : reconnecte ce compte pour l'autoriser.` : 'Cortex ne sait pas ranger cette boîte : range ce mail depuis Outlook.', 5000);
   return false;
+}
+// dit à l'écran : le serveur ne le redira pas à la prochaine ouverture
+function undoneSeen(id) {
+  const u = ml.undone.find((x) => x.id === id);
+  ml.undone = ml.undone.filter((x) => x !== u);
+  api('/api/mail/tidy/seen', { method: 'POST', body: { id }, keepalive: true }).catch(() => {});
+  return u;
 }
 async function readMail(id) {
   try { await askTidy(id, 'read'); toast('Marqué lu dans ta boîte'); } catch (e) { toast(`Pas marqué lu : ${mailMsg(e)}.`, 5000); }
@@ -334,6 +349,7 @@ async function tidyMail(id, op) {
   if (o) o.asking = true;
   try { await askTidy(id, op); } catch (e) {
     if (!e.data?.gone) {
+      undoneSeen(id);
       showMail([id]);
       toast(`${op === 'archive' ? 'Pas archivé' : 'Pas mis à la corbeille'} : ${mailMsg(e)}. Le mail est revenu dans la liste.`, 7000);
       return;

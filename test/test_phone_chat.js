@@ -1,7 +1,7 @@
 // L'assistant et l'habillage du mode vocal sur le téléphone (public/m/chat.js, public/m/voice.js) dans Chromium, contre le
 // vrai serveur ; le flux de la réponse et l'envoi des cartes sont simulés dans la page : jamais le vrai Claude, aucun mail.
 // Sauté sans Playwright. CORTEX_CHAT_SCENE filtre les scènes ; CORTEX_SHOTS = dossier des captures (390 × 844).
-/* global window, document, innerWidth, getComputedStyle, AudioContext, DOMMatrix, state, renderActions -- dans page.evaluate */
+/* global window, document, innerWidth, getComputedStyle, AudioContext, DOMMatrix, state, onLive, renderActions -- dans page.evaluate */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -58,6 +58,7 @@ function fakes() {
   kept.record('cvieux001', { q: 'Résume mes mails de la semaine', a: 'Rien d\'urgent.' });
   kept.record('chier0001', { q: 'Où en sont les suites ?', a: 'Voir [[Cours/Suites numériques]].', steps: [{ label: 'Cherche « suites »' }], sources: [{ kind: 'note', id: 'Cours/Suites numériques', label: 'Suites numériques' }] });
   { const f = path.join(dir, 'chats', 'cvieux001.json'); const c = JSON.parse(fs.readFileSync(f, 'utf8')); c.updated = new Date(Date.now() - 20 * 864e5).toISOString(); if (typeof c.created === 'number') c.updated = Date.now() - 20 * 864e5; fs.writeFileSync(f, JSON.stringify(c)); }
+  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: true }); // un compte Claude : sans lui, l'assistant le dit d'abord (test_welcome)
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   const mails = await (await fetch(`http://127.0.0.1:${srv.port}/api/mails?limit=5`)).json();
   const mail = mails.items[0].id;
@@ -66,13 +67,14 @@ function fakes() {
   const errors = [];
   const failed = [];
 
-  async function open({ scheme = 'light', chat = true, ...more } = {}) {
+  async function open({ scheme = 'light', chat = true, init = null, ...more } = {}) {
     const ctx = await chrome.newContext({ ...pw.devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: scheme, reducedMotion: 'reduce', ...more });
     await env.browserTrust(ctx, srv);
     const m = await ctx.newPage();
     m.setDefaultTimeout(6000);
     m.on('pageerror', (e) => errors.push(e.message));
     await m.addInitScript(fakes);
+    if (init) await m.addInitScript(init);
     await m.goto(`http://localhost:${srv.port}/m.html`, { waitUntil: 'load' });
     if (chat) { await m.click('#chatTab'); await m.waitForSelector('.empty'); }
     return m;
@@ -80,10 +82,10 @@ function fakes() {
   const shot = async (m, name) => { if (shots) { await m.waitForTimeout(420); await m.screenshot({ path: path.join(shots, name + '.png') }); } };
   const flat = async (m, sel) => (await m.innerText(sel)).replace(/\s+/g, ' ').trim();
   const says = async (m, sel, re) => { try { await m.waitForFunction(([s, r]) => new RegExp(r, 'i').test((document.querySelector(s)?.innerText || '').replace(/\s+/g, ' ')), [sel, re.source], { timeout: 5000 }); } catch { throw new Error(`attendu ${re} dans ${sel}, lu : ${await flat(m, sel).catch(() => '(absent)')}`); } };
-  const ask = async (m, text = 'Où en sont les suites ?') => { const n = await m.evaluate(() => window.__t.chats.length); await m.fill('#q', text); await m.click('#send'); await m.waitForFunction((k) => window.__t.chats.length > k, n); };
+  const ask = async (m, text = 'Où en sont les suites ?', more = 1) => { const n = await m.evaluate(() => window.__t.chats.length) - 1 + more; await m.fill('#q', text); await m.click('#send'); await m.waitForFunction((k) => window.__t.chats.length > k, n); };
   const ev = (m, ...list) => m.evaluate((l) => { const c = window.__t.chats.at(-1); for (const e of l) if (e === 'end') c.end(); else if (e === 'cut') c.cut(); else c.ev(e); }, list);
   const MAIL = { id: 'a1', type: 'mail', to: 'hugo@x.exemple', subject: 'Planning de janvier', body: 'Bonjour Hugo,\n\nJe suis là le 4.', canSend: true, from: 'moi@gmail.com' };
-  const cards = (m, list) => m.evaluate((l) => { state.actions = l; if (document.querySelector('.empty')) document.querySelector('#log').innerHTML = ''; renderActions(); }, list);
+  const cards = (m, list) => m.evaluate((l) => { if (document.querySelector('.empty')) document.querySelector('#log').innerHTML = ''; onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, list);
   const fits = (m, sel) => m.evaluate((s) => {
     const bad = [...document.querySelectorAll(`${s} :is(button, a, summary, input, textarea)`)].filter((x) => x.getClientRects().length && !x.closest('p, li')).filter((x) => { const r = x.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((x) => x.outerHTML.slice(0, 90));
     if (document.documentElement.scrollWidth > innerWidth) bad.push('la page dépasse');
@@ -154,6 +156,20 @@ function fakes() {
       assert.strictEqual(await m.evaluate(() => typeof window.PWNED), 'undefined');
       assert.strictEqual(await m.locator('.bot [onclick], .bot [onerror], .bot [href^=javascript], .bot img[src^=http]').count(), 0);
     }],
+    ['M1 : l\'essentiel d\'abord, le reste plié, des réponses à toucher', async () => {
+      const m = await open();
+      await ask(m);
+      await ev(m, { type: 'text', delta: 'Quel jour pour le coiffeur ?\n\n### Plus de détails\n| Jour | Heure | Lieu | Prix |\n|---|---|---|---|\n| Vendredi | 15 h | Salon Lumière | 24 € |\n\nChoix : Vendredi 25 | Samedi 26' }, 'end');
+      await m.waitForSelector('.ans-acts button');
+      assert.strictEqual((await m.innerText('.bot .body')).trim().replace(/\s+/g, ' '), 'Quel jour pour le coiffeur ? Plus de détails');
+      assert.ok(await m.evaluate(() => [...document.querySelectorAll('.ans-acts button, .ans-more summary')].every((b) => b.getBoundingClientRect().height >= 44)), 'assez grand pour le doigt');
+      await m.click('.ans-more summary');
+      assert.deepStrictEqual(await fits(m, '#log'), []);
+      await shot(m, 'chat-choix');
+      await m.click('.ans-acts button >> nth=0');
+      await m.waitForFunction(() => [...document.querySelectorAll('.me, .user')].some((x) => x.innerText.trim() === 'Vendredi 25'));
+      assert.strictEqual(await m.locator('.ans-acts').count(), 0);
+    }],
     ['M2 : les sources s\'ouvrent', async () => {
       const m = await open();
       await ask(m);
@@ -184,6 +200,36 @@ function fakes() {
       assert.deepStrictEqual(await m.evaluate(() => [window.__t.asked[1].text, window.__t.asked[1].retry]), ['Et demain ?', true]);
       assert.strictEqual(await m.locator('.me').count(), 1);
     }],
+    // la page jetée par l'iPhone, puis rouverte (lib/chats-open.js, state.unsent)
+    ['une question que Cortex n\'a pas reçue : revenue, renvoyée une fois, au doigt', async () => {
+      const m = await open();
+      await m.evaluate(() => { window.__t.down = true; });
+      await ask(m, 'Ajoute la tâche acheter du pain', 0);
+      await says(m, '.bot', /Réessayer/);
+      await m.reload();
+      await says(m, '#log', /Ajoute la tâche acheter du pain.*Cortex ne l'a pas reçue.*Réessayer/);
+      assert.deepStrictEqual(await m.evaluate(() => window.__t.asked.length), 0, 'rien ne part tout seul');
+      assert.deepStrictEqual(await fits(m, '#log'), []);
+      await shot(m, 'chat-pas-recue');
+      await m.click('.again');
+      await m.waitForFunction(() => window.__t.asked.length === 1);
+      assert.deepStrictEqual(await m.evaluate(() => [window.__t.asked[0].text, window.__t.asked[0].said, window.__t.asked[0].retry]), ['Ajoute la tâche acheter du pain', true, true]);
+      assert.deepStrictEqual([await m.locator('.me').count(), await m.locator('.again').count()], [1, 0]);
+      await ev(m, { type: 'text', delta: 'C\'est fait.' }); await ev(m, 'end');
+      await m.waitForFunction(() => !state.busy);
+      assert.strictEqual(await m.evaluate(() => JSON.parse(localStorage.getItem('cortexChat')).unsent), undefined);
+    }],
+    ['une réponse coupée par un redémarrage : Réessayer, sauf si quelque chose a été écrit', async () => {
+      for (const [id, turn, again] of [['ccoupe0001', { q: 'Et mes mails ?', said: true }, 1], ['ccoupe0002', { q: 'Ajoute une tâche', said: true, wrote: true }, 0]]) {
+        fs.mkdirSync(path.join(dir, 'chats-open'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'chats-open', id + '.json'), JSON.stringify({ at: Date.now() - 36e5, pid: 1, money: false, turn }));
+        const m = await open({ chat: false, init: `localStorage.setItem('cortexChat', JSON.stringify({ id: '${id}', at: Date.now(), busy: true }))` });
+        await says(m, '#log', again ? /Et mes mails \?.*Cortex s'est arrêté pendant sa réponse\..*Réessayer/ : /Cortex s'est arrêté.*vérifie-le avant de reposer/);
+        assert.strictEqual(await m.locator('.again').count(), again);
+        if (again) { await m.click('.again'); await m.waitForFunction(() => window.__t.asked.length === 1); assert.deepStrictEqual(await m.evaluate(() => [window.__t.asked[0].chatId, window.__t.asked[0].text, window.__t.asked[0].said]), [id, turn.q, true]); }
+        new Chats(dir).remove(id); // les autres scènes lisent la liste
+      }
+    }],
     ['après une écriture, pas de Réessayer', async () => {
       const m = await open();
       await ask(m);
@@ -196,9 +242,10 @@ function fakes() {
     ['carte mail : modifier, envoyer ce qui est écrit', async () => {
       const m = await open();
       await cards(m, [MAIL]);
-      assert.match(await flat(m, '.card'), /^Planning de janvier à hugo@x\.exemple.* Bonjour Hugo, Je suis là le 4\. Ignorer Modifier Envoyer$/);
+      assert.match(await flat(m, '.card'), /^Planning de janvier à hugo@x\.exemple.* Bonjour Hugo, Je suis là le 4\. Ignorer Plus Envoyer$/);
       assert.deepStrictEqual(await fits(m, '.card'), []);
       await shot(m, 'chat-carte');
+      await m.click('[data-act=more]');
       await m.click('[data-act=edit]');
       await m.fill('.card [data-f=body]', 'Bonjour Hugo, le 5.');
       await m.evaluate(() => renderActions()); // Cortex redit les cartes : la saisie reste
@@ -208,18 +255,58 @@ function fakes() {
       await m.click('[data-act=send]');
       await says(m, '[data-act=send]', /Annuler \(\d s\)/);
       assert.strictEqual(await m.isEditable('.card [data-f=body]'), false, 'rien ne change pendant le compte');
+      const calm = () => m.waitForFunction(() => !document.querySelector('.c-new'));
+      await calm(); // un second appui immédiat ne compterait pas
       await m.click('[data-act=send]');
       await says(m, '[data-act=send]', /^Envoyer$/);
+      await calm();
       assert.strictEqual(await m.isEditable('.card [data-f=body]'), true);
       assert.strictEqual(await m.evaluate(() => window.__t.posts.length), 0);
       await m.click('[data-act=send]');
       await m.waitForFunction(() => window.__t.posts.length, null, { timeout: 8000 });
       assert.deepStrictEqual(await m.evaluate(() => window.__t.posts), [['/api/actions/send', { id: 'a1', to: 'hugo@x.exemple', subject: 'Planning de janvier', body: 'Bonjour Hugo, le 5.', confirmUnknown: false }]]);
     }],
+    ['carte mail : un double appui n\'annule pas, un envoi annulé est dit', async () => {
+      const m = await open();
+      await cards(m, [MAIL]);
+      const at = async (sel) => { const b = await m.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const tap = (xy) => m.touchscreen.tap(...xy);
+      const xy = await at('[data-act=send]');
+      await tap(xy); await tap(xy);
+      await m.waitForTimeout(300);
+      assert.match(await flat(m, '[data-act=send]'), /^Annuler \(\d s\)$/, 'le second appui ne compte pas');
+      assert.strictEqual(await m.isVisible('#toast.on, #toast.show'), false);
+      await m.waitForFunction(() => window.__t.posts.length, null, { timeout: 8000 });
+      assert.strictEqual(await m.evaluate(() => window.__t.posts.length), 1);
+      // « tous les mardis » : la carte dit qu'une seule fois sera écrite
+      await cards(m, [{ id: 'e1', type: 'event', title: 'Yoga', start: '2026-12-29T07:00:00Z', targets: [], once: 'Une seule fois : Cortex ne répète pas les rendez-vous.' }, { id: 't1', type: 'task', text: 'Bac jaune', once: 'Une seule fois : Cortex ne répète pas les tâches.' }]);
+      assert.match(await flat(m, '[data-aid=e1]'), /Une seule fois : Cortex ne répète pas les rendez-vous/);
+      assert.match(await flat(m, '[data-aid=t1]'), /Une seule fois : Cortex ne répète pas les tâches/);
+      // plus tard, un appui annule, et le dit ; deux appuis ne relancent pas l'envoi
+      await cards(m, [{ ...MAIL, id: 'a2' }]);
+      await m.click('[data-aid=a2] [data-act=send]');
+      await m.waitForTimeout(900);
+      const xy2 = await at('[data-aid=a2] [data-act=send]');
+      await tap(xy2); await tap(xy2);
+      await says(m, '#toast', /Envoi annulé : le mail attend sur la carte/);
+      await m.waitForTimeout(300);
+      assert.strictEqual(await flat(m, '[data-aid=a2] [data-act=send]'), 'Envoyer');
+      // « Annuler l'envoi » d'un mail qui part seul : « Envoyer » arrive à sa place, le second appui ne l'envoie pas
+      await cards(m, [{ ...MAIL, id: 'a3', autoAt: Date.now() + 60e3 }]);
+      const xy3 = await at('[data-act=cancel-auto]');
+      await tap(xy3);
+      await cards(m, [{ ...MAIL, id: 'a3' }]); // ce que dit Cortex
+      await tap(await at('[data-aid=a3] [data-act=send]'));
+      await m.waitForTimeout(300);
+      assert.strictEqual(await flat(m, '[data-aid=a3] [data-act=send]'), 'Envoyer');
+      await m.waitForTimeout(600);
+      await m.click('[data-aid=a3] [data-act=send]'); await says(m, '[data-aid=a3] [data-act=send]', /Annuler/);
+    }],
     ['carte mail : une adresse nouvelle se confirme, changée elle se reconfirme', async () => {
       const m = await open();
       await m.evaluate(() => { window.__t.reply['/api/actions/send'] = [{ error: 'Tu n\'as jamais écrit à zoe@x.exemple.' }, 409]; });
       await cards(m, [MAIL]);
+      await m.click('[data-act=more]');
       await m.click('[data-act=edit]');
       await m.fill('.card [data-f=to]', 'zoe@x.exemple');
       await m.click('[data-act=send]');
@@ -233,7 +320,8 @@ function fakes() {
     ['carte note : modifier, enregistrer ; sans envoi possible, copier', async () => {
       const m = await open();
       await cards(m, [{ id: 'n1', type: 'note', title: 'Bilan', folder: 'Notes', body: 'Texte', target: 'Notes/Bilan' }, { ...MAIL, id: 'a2', canSend: false }]);
-      assert.match(await flat(m, '[data-aid=a2]'), /Ignorer Copier$/);
+      assert.match(await flat(m, '[data-aid=a2]'), /Ignorer Plus Copier$/);
+      await m.click('[data-aid=n1] [data-act=more]');
       await m.click('[data-aid=n1] [data-act=edit]');
       await m.fill('[data-f=title]', 'Bilan de décembre');
       await m.click('[data-act=note]');

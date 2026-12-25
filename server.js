@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const { exec } = require('child_process');
 const { Vault } = require('./lib/vault');
+const { prepareFolder, codeFolder } = require('./lib/start-folder');
 const { watchTree } = require('./lib/watch-tree'); // changes on the disk, on Linux too
 const { generateHubs } = require('./lib/hubs');
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
@@ -21,26 +22,37 @@ const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
 const { SpendBatch } = require('./lib/spend-batch'); // « Envoyer plusieurs »
+const { SpendLots } = require('./lib/spend-lots'); // the cards in lots
+const { MoneyAnswer } = require('./lib/money-answer'); // « L'assistant peut lire mon argent »
 const { AutoSort } = require('./lib/auto-sort'); // « Trier tout seul ce qui est sûr »
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
 const { Money } = require('./lib/money'); // every expense of Mes Dépenses, read and changed from Cortex (« Dépenses » of the Argent screen)
-const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
-const { Tricount } = require('./lib/tricount'); // the user's tricounts, read-only, by their sharing link
+const { SpendUndo } = require('./lib/spend-undo'); // « Annuler » right after « Ajouter »
+const { SpendSay } = require('./lib/spend-say'); // « ajoute 12 € de resto », typed or dictated to the assistant
+const { Spending, typedRef } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
+const { Tricount } = require('./lib/tricount'); // the user's tricounts, by their sharing link
 const { TricountCards } = require('./lib/tricount-cards');
+const { TricountWrite } = require('./lib/tricount-write'); // « Ajouter au Tricount », on the user's click
+const { TricountAuto, TICK_MS } = require('./lib/tricount-auto');
+const { AutoAdd } = require('./lib/auto-add');
 const { Bank } = require('./lib/bank'); // the bank, read by a separate service of the server (scripts/vm/banque/)
 const { BankDoor } = require('./lib/bank-door');
 const { BankBox, outings } = require('./lib/bank-box');
 const { Groups } = require('./lib/groups');
+const { Subscriptions } = require('./lib/subscriptions-box');
 const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app (its API key, encrypted)
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
+const staleLib = require('./lib/stale');
 const { MailActions, route: mailRoute, dedupe: mailDedupe } = require('./lib/mail-actions');
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
+const calm = require('./lib/calm'); // la mise à jour du serveur attend que personne ne parle
 const { tokenPath } = require('./lib/routes/relay');
+const { ASK: SIRI_ASK } = require('./lib/routes/siri');
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
 const { OneDriveSync } = require('./lib/onedrive-sync');
@@ -138,7 +150,7 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 </body></html>`;
 
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1', bank = new Bank() } = {}) {
-  const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
+  const VAULT_DIR = path.resolve(vaultDir || codeFolder(__dirname));
   require('./lib/net').patient(); // the services given time to answer, even while Cortex is busy
   // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
   const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
@@ -175,7 +187,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- live updates (SSE) ----------
   const clients = new Set();
+  const spoke = { at: null }; // when the last event was said, for a page that was still opening (« hello » of /api/events)
   const broadcast = (event) => {
+    spoke.at = performance.now();
     const data = `data: ${JSON.stringify(event)}\n\n`;
     for (const res of clients) res.write(data);
   };
@@ -265,7 +279,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text,
     // appointments, tasks, expenses of the mails: to their place, or a card (lib/mail-actions.js)
     onActions: async (acts) => {
-      const calendar = actionsLib.pickCalendar(actionsLib.writableCalendars(accounts.list()), accounts.favoriteCalendar());
+      const calendar = actionsLib.pickCalendar(actionsLib.writableCalendars(accounts.agendas()), accounts.favoriteCalendar());
       const r = await mailRoute(acts, {
         store: mailActions, calendar, events: agendaEvents(), freshEvents: freshAgenda, now: Date.now(),
         subjectOf: (id) => vault.items.get(id)?.mail?.subject || '',
@@ -318,21 +332,42 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     attachmentText: async (id, name) => (await accounts.attachmentRead({ id, name, max: 8000 })).text,
     attachmentBytes: (id, name) => accounts.attachmentBytes({ id, name }),
   });
-  const money = new Money({ client: mesDepenses, spending, onChange: () => broadcast({ type: 'spending' }) });
+  const money = new Money({ client: mesDepenses, spending, onChange: () => { broadcast({ type: 'spending' }); autoAdd.kick(); } }); // an expense just left: seen at once by lib/auto-add.js
   // Tricount, read by the sharing links the user pasted (CORTEX_TRICOUNT_API: a fake one on this PC, for the tests)
   const tricount = new Tricount({ dir: dataDir(VAULT_DIR), ...(process.env.CORTEX_TRICOUNT_API ? { base: process.env.CORTEX_TRICOUNT_API } : {}) });
-  const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses });
+  const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v) });
   // the operations of the user's bank, crossed with the purchases of the mails and the agenda (lib/bank-box.js). `bank`
   // gives status() and operations(); without a bank connected, nothing shows and nothing changes
   const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
   spending.bank = bankBox;
+  const spendUndo = new SpendUndo({ money, boxes: { bank: bankBox, mail: spending, tricount: tricountCards, said: { unsend: (id, expense) => spending.unsendRef(typedRef(id), expense) } } }); // « Annuler » right after « Ajouter »
+  const tricountWrite = new TricountWrite({ dir: dataDir(VAULT_DIR), tricount, cards: tricountCards, bankBox, spending });
+  // a subscription the user switched on: its line is written when the bank shows the next debit (lib/tricount-auto.js)
+  const tricountAuto = new TricountAuto({ write: tricountWrite, notify, onChange: () => broadcast({ type: 'tricount' }) });
+  const autoTick = () => { if (!(masterKey && !masterKey.unlocked)) { tricountAuto.tick().catch((e) => console.error('tricount :', e.message)); autoAdd.kick(); } };
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
+  groups.written = () => tricountWrite.written();
+  tricountWrite.relook = () => { groups.soon = null; }; // a line was just written or taken out: what the groups read a moment ago is old
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
-  bankBox.joinGroup = async (id, op) => { if (await groups.accept(id, op)) broadcast({ type: 'groups' }); };
+  bankBox.joinGroup = async (id, op, how) => { const did = await groups.accept(id, op, how); if (did) broadcast({ type: 'groups' }); if (did && how) broadcast({ type: 'tricount' }); return did; };
+  bankBox.leaveGroup = async (op, did) => { await groups.release(op, did); broadcast({ type: 'groups' }); broadcast({ type: 'tricount' }); };
+  tricountCards.unseenBacks = () => groups.unseenBacks(); // his refunds whose money shows nowhere
+  tricountCards.paidParts = () => groups.paidParts(); // his shares that a transfer already settled
+  // « Ajouter tout seul les paiements sûrs » (off by default): a new card payment of which everything is already known
+  const autoAdd = new AutoAdd({
+    dir: dataDir(VAULT_DIR), settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), bankBox, spending, money, undoer: spendUndo, tricount, groups,
+    onChange: ({ money: some = false } = {}) => { broadcast({ type: 'auto-add' }); if (some) { broadcast({ type: 'spending' }); broadcast({ type: 'bank-cards' }); } },
+  });
+  // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
+  const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat), stillDue: (ref) => spendLots.stillDue(ref), waiting: () => tricountCards.waiting() });
+  vault.assistantMoney = (chat, a) => moneyAnswer.read(chat, a);
+  aiClaude.sweepSessions(); // a stop of Cortex in the middle of such an answer
+  // the subscriptions found in the debits, watched (lib/subscriptions.js); only reads the bank and Mes Dépenses
+  const subscriptions = new Subscriptions({ dir: dataDir(VAULT_DIR), vault, bankBox, spending, client: mesDepenses, expenses });
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
   const spendBatch = new SpendBatch({
-    dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox,
+    dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox, delayMs: 10e3, // nothing leaves before: « Annuler »
     onChange: ({ end = false } = {}) => { broadcast({ type: 'spend-batch', ...spendBatch.status() }); if (end) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); broadcast({ type: 'bank-cards' }); } },
   });
   // « Trier tout seul ce qui est sûr » (off by default): the profile's cards and the expenses already in Mes Dépenses
@@ -340,6 +375,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), sorter, spending, tricountCards,
     onChange: ({ money = false } = {}) => { broadcast({ type: 'auto-sort', ...autoSort.status() }); if (money) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); } },
   });
+  // the cards of the « Argent » screen, put in lots answered in one click (lib/spend-lots.js)
+  const spendLots = new SpendLots({ dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox, autoSort, onChange: () => { for (const type of ['spending', 'tricount', 'bank-cards']) broadcast({ type }); broadcast({ type: 'auto-sort', ...autoSort.status() }); } });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -349,9 +386,45 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const chatGen = new Map(); // chatId -> deletions: an answer that ends after its conversation was deleted is not kept
   const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
+  // a card whose date is over, or whose request was done another way, leaves « À valider » (lib/stale.js). The world is
+  // read once for all the cards of a same list
+  let world = null;
+  const staleWorld = () => { if (!world || Date.now() - world.now > 500) world = staleLib.worldOf({ vault, accounts, listTasks: tasksLib.listTasks }); return world; };
+  actions.stale = (a, more) => staleLib.stale(a, Object.assign(Object.create(staleWorld()), more));
+  mailActions.stale = (c) => staleLib.stale({ ...c, chatId: '', turn: 0 }, staleWorld());
   const once = new (require('./lib/once').Once)(dataDir(VAULT_DIR)); // a line of the quick capture sent twice (its answer lost) is written once
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
+  const phoneNotes = new (require('./lib/phone-note').PhoneNotes)(vault); // a note written on the phone, and its « Annuler »
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
+  // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
+  const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e), chatLog: chats });
+  // a booking made on a site and its appointment, called off together (lib/bookings.js)
+  const bookings = new (require('./lib/bookings').Bookings)({ vault, accounts, actions, direct, log: (e) => actionsLog(e) });
+  // « ajoute 12 € de resto »: an expense by the user's own words, without the model (lib/spend-say.js). What it did and what it
+  // asks show with the rest
+  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite, bankBox, bin: new (require('./lib/spend-bin').SpendBin)({ dir: dataDir(VAULT_DIR) }),
+    changed: () => { broadcast({ type: 'spending' }); broadcast({ type: 'bank-cards' }); broadcast({ type: 'tricount' }); },
+    tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
+  const directView = direct.view.bind(direct);
+  direct.view = (chatId) => spendSay.with(chatId, directView(chatId));
+  const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
+  // Siri on an iPhone (lib/siri.js): the voice of a locked phone says the user's money only if he allowed it for that iPhone
+  const { Siri, MONEY_SHUT } = require('./lib/siri');
+  const siri = new Siri({ dir: dataDir(VAULT_DIR), direct, actions, assents, unheard: (chat) => spendSay.unheard(chat),
+    // read in it before a restart too: the kept exchange says it, encrypted or not (lib/chats.js)
+    moneyTouched: (chat) => moneyAnswer.touched(chat) || Boolean(chats.get(chat)?.turns?.some((t) => t.money)),
+    hold: (chat, text) => { const h = actions.hold(chat, text); if (h) broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) }); return h; } });
+  const readMoney = moneyAnswer.read.bind(moneyAnswer);
+  moneyAnswer.read = async (chat, a) => (siri.shutsMoney(chat) ? { off: true, say: MONEY_SHUT } : readMoney(chat, a));
+  // a free sentence about an expense, put by the assistant in a form Cortex reads: checked, said again, done at his yes only
+  const proposals = new (require('./lib/spend-proposal').SpendProposal)({ say: spendSay, turn: (chat) => direct.turnOf(chat), ask: (chat, text, still) => direct.asksLast(chat, text, still) });
+  const proposeSpend = vault.assistantSpend = async (chat, a) => {
+    if (interviews.has(chat)) throw new Error("Pas de dépense pendant l'entretien.");
+    if (siri.shutsMoney(chat)) return { off: true, say: MONEY_SHUT };
+    if (!await moneyAnswer.look()) return { off: true, say: 'L\'assistant ne peut pas lire ton argent : dis la dépense avec son nom et son montant, Cortex la changera lui-même.' };
+    moneyAnswer.cites(chat);
+    return proposals.propose(chat, a);
+  };
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -359,24 +432,42 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     return tasksAdded.length < max;
   };
   // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
+  // the cards not validated yet, for lib/ai.js (mcp.js goes through /api/actions/waiting)
+  vault.assistantCards = (days) => require('./lib/assist').waiting({ actions, mails: mailActions, ...days });
   vault.assistantTasks = {
     add(t, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       if (!tasksBrake()) throw new Error("Beaucoup de tâches ajoutées en une heure : l'utilisateur ajoutera les suivantes lui-même.");
-      const task = tasksLib.addTask(vault, t);
+      if (chat) moneyAnswer.guard(chat, t);
+      // in a conversation, only what the user's message asks for is written; else a card (a tool without a
+      // conversation, an MCP client of the user, writes as before)
+      const doubt = chat ? moneyAnswer.doubt(chat, t) : null;
+      const { why, due, other } = !chat ? {} : doubt ? { why: doubt } : direct.taskGate(chat, { type: 'task', text: String(t.text || ''), due: t.due || null });
+      if (why) {
+        const once = direct.once(chat, { type: 'task', due: t.due || null });
+        actions.propose(chat, { ...actionsLib.cleanAction({ type: 'task', ...t }), ...(once ? { once } : {}) });
+        broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });
+        return { card: `${require('./lib/assist').cardNote(why)}${once ? ` ${once} La carte le dit : dis-le aussi.` : ''}` };
+      }
+      const there = chat ? direct.taskThere(chat, due ? { ...t, due } : t) : null;
+      if (there) return { ...there.task, tell: there.tell };
+      const task = tasksLib.addTask(vault, due ? { ...t, due } : t);
       tasksAdded.push(Date.now()); // only what was really written counts
       broadcast({ type: 'tasks' });
-      return task;
+      return chat ? { ...task, tell: direct.taskDone(chat, 'task', task, other)?.tell } : task;
     },
     toggle(id, done, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       const ref = tasksLib.byId(vault, id);
+      const { why } = chat ? direct.taskGate(chat, { type: 'task_done', text: ref.text }) : {};
+      if (why) throw new Error("Rien n'est coché : l'utilisateur n'a pas dit dans son message que c'est fait. Demande-lui en une phrase, ou laisse-le cocher.");
       const out = tasksLib.toggleTask(vault, { ...ref, done });
       broadcast({ type: 'tasks' });
-      return { ...out, text: ref.text };
+      return { ...out, text: ref.text, ...(chat ? { tell: direct.taskDone(chat, done ? 'task_done' : 'task_open', { ...ref, ...out, text: ref.text })?.tell } : {}) };
     },
   };
   // what the user let Cortex do (a mail sent, an event changed...): a plain journal, out of the vault
+  const tidyLater = new (require('./lib/tidy-later').TidyLater)({ dir: dataDir(VAULT_DIR), accounts, vault, log: (e) => actionsLog(e) });
   const actionsLog = (entry) => {
     try {
       fs.mkdirSync(dataDir(VAULT_DIR), { recursive: true });
@@ -432,7 +523,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   });
   remoteAuth.onRevoke = closeStreams;
   // la banque (service à part sur la VM : lib/bank.js) : ce Cortex n'en a ni la clé, ni l'accord
-  const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => broadcast({ type: 'bank' }) });
+  const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => { broadcast({ type: 'bank' }); autoTick(); } });
   const expiryTimer = setInterval(() => { for (const id of sessionStreams.keys()) if (!remoteAuth.alive(id)) closeStreams(id); }, 60000);
   expiryTimer.unref?.();
   // the secret of this launch (lib/local-auth.js): asked of every request of this PC to /api/ and /file/; the
@@ -507,7 +598,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   loadRemote();
   setTimeout(publishCatalogue, Number(process.env.CORTEX_CATALOGUE_DELAY_MS) || 30000).unref?.(); // after PDFs and documents had time to be read (env: tests)
-  const catTimer = setInterval(() => { publishCatalogue(); }, 30 * 60 * 1000); // at most every 30 min
+  const oldTraces = () => { try { require('./lib/voice-trace').prune(dataDir(VAULT_DIR)); } catch (e) { console.error('trace de la voix :', e.message); } }; // 7 jours
+  oldTraces();
+  const catTimer = setInterval(() => { publishCatalogue(); oldTraces(); }, 30 * 60 * 1000); // at most every 30 min
   catTimer.unref?.();
   const remoteTimer = setInterval(loadRemote, 60000); // another PC published (OneDrive brought it)
   remoteTimer.unref?.();
@@ -750,13 +843,15 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const selfUpdate = serverMode ? null : new (require('./lib/self-update').SelfUpdate)({ root: process.env.CORTEX_CODE_DIR || __dirname });
   const shared = {
     get PORT() { return PORT; },
-    VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
-    profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, bank, bankBox, bankDoor, groups,
-    chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    VAULT_DIR, REMOTE_ON, vault, previews, clients, spoke, broadcast, semantic, giveWay, profile,
+    profileChanged, sorter, autoSort, autoAdd, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, proposeSpend, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
+    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, tidyLater, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
+  // the same single door for the API-key engine, inside this process (lib/ai.js), as for mcp.js (/api/actions/propose)
+  vault.assistantActions = { propose: (chat, input) => require('./lib/routes/actions').propose(shared, chat, input) };
   async function api(req, res, url) {
     const ctx = { ...shared, req, res, url, p: url.pathname, q: url.searchParams, m: req.method, NEXT };
     for (const route of ROUTES) if (await route(ctx) !== NEXT) return;
@@ -781,6 +876,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // older client or mcp.js
     const site = String(req.headers['sec-fetch-site'] || '');
     if (guarded && (site === 'cross-site' || site === 'same-site')) return send(res, 403, { error: "Demande venue d'un autre site : refusée." });
+    // « quelqu'un parle à Cortex ? », demandé par la mise à jour automatique du serveur : un code, rien d'autre
+    if (serverMode && calm.answer(req, res, { path: p, local, shared })) return;
     // la réponse de la banque après l'accord : sans session (lib/bank-door.js), jamais journalisée
     if ((local || REMOTE_ON) && await bankDoor.answer(req, res, url)) return;
     if (local) {
@@ -874,7 +971,23 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if (!relayPc) { relay.wrong(from); return send(res, 401, { error: 'Jeton de relais refusé : réactive les copies sur ce PC.' }); }
         req.cortexRelay = relayPc;
       }
-      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc);
+      // la clé d'un iPhone pour Siri (lib/siri.js) : elle n'ouvre que cette route, et cette route ne s'ouvre que par elle
+      // (jamais par une session), à l'adresse Tailscale seulement, jamais depuis Internet (Funnel). « say » : le
+      // raccourci dit aussi un refus
+      let siriPhone = null;
+      if (p === SIRI_ASK) {
+        const no = (status, error, say) => send(res, status, { error, say, more: 'fin' });
+        const from = clientKey(req);
+        const host = String(req.headers.host || '').toLowerCase().split(':')[0];
+        if (!host.endsWith('.ts.net') || req.headers['tailscale-funnel-request']) return no(403, "Siri ne passe que par l'adresse Tailscale de Cortex.", "Je ne réponds que par l'adresse Tailscale de Cortex.");
+        if (siri.braked(from)) return no(429, "Trop d'essais ratés : réessaie dans dix minutes.", "Trop d'essais ratés. Réessaie dans dix minutes.");
+        const key = /^Bearer ([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization || ''));
+        siriPhone = key && siri.verify(key[1]);
+        if (!siriPhone) { siri.wrong(from); return no(401, 'Clé de Siri refusée.', 'Cortex ne reconnaît pas ce raccourci. Refais une clé dans Cortex, Réglages, Siri.'); }
+        if (restarted) return no(401, 'Cortex a redémarré : reconnecte-toi.', 'Cortex a redémarré. Ouvre-le et tape ton mot de passe.');
+        req.cortexSiri = siriPhone;
+      }
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc) || Boolean(siriPhone);
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {
@@ -894,7 +1007,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     try {
       if (url.pathname.startsWith('/api/')) {
         // Anti-CSRF: mutations need a custom header, which a cross-site page cannot send without a CORS preflight we never approve.
-        if (req.method !== 'GET' && req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
+        // (a request that carries the key of an iPhone was not made by a page: a browser never adds it by itself)
+        if (req.method !== 'GET' && req.headers['x-cortex'] !== '1' && !req.cortexSiri) return send(res, 403, { error: 'Missing X-Cortex header' });
         return await api(req, res, url);
       }
       // three.js ES modules for the 3D brain (only its build/ and examples/jsm/ folders)
@@ -967,17 +1081,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
+        // the words read before the first question, half of one processor at most
+        setTimeout(() => { require('./lib/ask-search').prepare(vault, { rest: 15 }).catch(() => {}); }, 8000).unref();
         bankDoor.watch();
+        setInterval(autoTick, TICK_MS).unref();
         // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),
         // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
           const alerts = new (require('./lib/health').AlertMemory)(path.join(dataDir(VAULT_DIR), 'health-alerts.json'));
+          const { needsOf, noticeOf } = require('./lib/needs');
+          shared.alerts = alerts;
           setInterval(async () => {
             if (masterKey && !masterKey.unlocked) return;
             try {
-              for (const i of alerts.check(await require('./lib/routes/health').collect(shared))) {
-                notify({ title: 'Cortex a besoin de toi', body: `${i.label} : ${i.text}`, url: '/m.html#sante', tag: 'health:' + i.id });
-              }
+              const items = await require('./lib/routes/health').collect(shared);
+              const notice = noticeOf(alerts.check(items), needsOf(items, (i) => alerts.lasts(i)));
+              if (notice) notify(notice);
             } catch (e) { console.error('santé :', e.message); }
           }, 10 * 60e3).unref();
         }
@@ -994,12 +1113,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, bankBox, groups,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendUndo, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, autoAdd, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
+          direct, spendSay, // what the assistant does at once (lib/direct-run.js, lib/spend-say.js), for the tests
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
-          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); money.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
+          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); autoAdd.close(); money.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
         });
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste
@@ -1044,8 +1164,10 @@ if (require.main === module) {
     const i = args.indexOf('--' + name);
     return i >= 0 && args[i + 1] ? args[i + 1] : def;
   };
+  const given = arg('vault', process.env.CORTEX_VAULT);
+  if (!given) prepareFolder(codeFolder(__dirname), { root: __dirname, full: true }); // run from the code, for the first time: the welcome note
   startServer({
-    vaultDir: arg('vault', process.env.CORTEX_VAULT),
+    vaultDir: given,
     port: Number(arg('port', process.env.CORTEX_PORT || 4747)),
     fallbackPort: false,
   }).then(({ bootUrl }) => {

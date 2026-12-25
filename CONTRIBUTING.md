@@ -26,8 +26,8 @@ gh pr create --base develop --fill
 ```
 
 - Messages de commit au format [Conventional Commits](https://www.conventionalcommits.org/fr/) : `feat(search): …`, `fix(accounts): …`, `docs: …`, `chore: …`.
-- Ajoute une ligne dans `CHANGELOG.md`, section **[Non publié]**.
-- Avant de fusionner, `npm test` (les suites de tests, ~40 s) ou au moins `npm run check` (syntaxe + démarrage du serveur) évite les mauvaises surprises.
+- Ajoute une ligne dans un fichier à toi, `changelog/<sujet>.md` (voir `changelog/README.md`) : écrite dans `CHANGELOG.md`, elle serait en conflit avec chaque autre PR.
+- Avant d'envoyer, `npm test -- --changed` (les suites que ta branche touche) évite les mauvaises surprises ; GitHub passe toutes les autres.
 - Fusionne toi-même : `gh pr merge --merge --delete-branch`.
 
 ## Une release
@@ -39,6 +39,7 @@ git switch develop
 git pull
 git switch -c release/1.1.0
 npm version 1.1.0 --no-git-tag-version   # package.json + package-lock.json
+node scripts/changelog.js                        # changelog/*.md → CHANGELOG.md, section [Non publié]
 # CHANGELOG.md : renommer [Non publié] en [1.1.0] - AAAA-MM-JJ, en garder une vide au-dessus
 git commit -am "chore(release): 1.1.0"
 git push -u origin release/1.1.0
@@ -88,7 +89,7 @@ Il faut un certificat de signature de code (« code signing », OV ou EV) d'une 
    Remove-Item cortex.pfx.b64
    ```
 3. Au tag suivant, l'étape « Installeur et version portable » affiche « Certificat présent : les exe sont signés » : electron-builder lit `CSC_LINK` et `CSC_KEY_PASSWORD` et signe `Cortex.exe`, l'installeur et la version portable. Sans ces secrets, elle garde `CSC_IDENTITY_AUTO_DISCOVERY=false` et ne signe rien. Vérifie sur un PC : clic droit sur l'installeur → *Propriétés* → *Signatures numériques*.
-4. Les notes de la release (étape « Notes de version ») perdent d'elles-mêmes l'avertissement « L'exe n'est pas signé » : `release.yml` passe `--signed` à `scripts/release-notes.js` dès que `CSC_LINK` existe. Le README, lui, ne change pas tout seul : une fois la première version signée publiée, retire son paragraphe « L'exe n'est pas signé… » sous « Option 1 — Télécharger » (celui de « Option 2 — Compiler » reste vrai : un exe construit chez soi n'est pas signé).
+4. Les notes de la release (étape « Notes de version ») perdent d'elles-mêmes l'avertissement « L'exe n'est pas signé » : `release.yml` passe `--signed` à `scripts/release-notes.js` dès que `CSC_LINK` existe. Les pages du dépôt ne changent pas toutes seules : une fois la première version signée publiée, retire du README l'avertissement de Windows (section « Installer »), de `docs/MON-SERVEUR.md` celui de l'installeur, et de `docs/MANUEL.md` le paragraphe « L'exe n'est pas signé… » sous « Option 1 — Télécharger » (celui de « Option 2 — Compiler » reste vrai : un exe construit chez soi n'est pas signé).
 
 Ne mets jamais le `.pfx` ni son mot de passe dans le dépôt.
 
@@ -99,7 +100,7 @@ Le service de signature de Microsoft : pas de matériel, un abonnement mensuel, 
 1. Dans `package.json`, `build.win.azureSignOptions` : `publisherName` (le nom exact du certificat), `endpoint` (ex. `https://weu.codesigning.azure.net`), `codeSigningAccountName`, `certificateProfileName`.
 2. Secrets du dépôt `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, passés en `env` à l'étape « Installeur et version portable » de `release.yml` (electron-builder les lit).
 3. Dans ce cas, `CSC_LINK` reste vide : l'étape garde `CSC_IDENTITY_AUTO_DISCOVERY=false`, et electron-builder signe par Azure.
-4. Toujours parce que `CSC_LINK` est vide, l'étape « Notes de version » ne sait pas que les exe sont signés : remplace sa condition par `secrets.AZURE_CLIENT_ID != ''`, et retire du README le paragraphe « L'exe n'est pas signé… » de « Option 1 — Télécharger ».
+4. Toujours parce que `CSC_LINK` est vide, l'étape « Notes de version » ne sait pas que les exe sont signés : remplace sa condition par `secrets.AZURE_CLIENT_ID != ''`, et retire les mêmes avertissements du README, de `docs/MON-SERVEUR.md` et de `docs/MANUEL.md`.
 
 ### Pourquoi pas de `publisherName` aujourd'hui
 
@@ -113,7 +114,7 @@ Conséquences, une fois la première version signée publiée :
 
 ## Les tests automatiques
 
-À chaque push, sur n'importe quelle branche, `.github/workflows/test.yml` lance `npm run check` puis `npm test` sur Windows et sur Linux (onglet **Actions** du dépôt, ou la coche à côté du commit). Sur Linux, il lance aussi `npm run lint` (ESLint) et installe pour la durée du test Playwright et Chromium (jamais dans `package.json`), avec `CORTEX_TEST_BROWSER=1` : `test_page` y parcourt la page et celle du téléphone dans le navigateur, et `test_safe_html` y vérifie qu'une réponse de l'assistant ne charge rien d'Internet. Sous Windows, ces parties dans le navigateur sont sautées. Les suites sont partagées entre plusieurs machines (`npm test -- --part=2/5` : la deuxième part sur cinq) : toutes tournent, sur les deux systèmes (`test_run_parts` vérifie qu'aucune n'est oubliée). Rien n'est bloqué par un échec : c'est un signal, à regarder avant de fusionner dans `develop` et avant une release.
+À chaque push, sur n'importe quelle branche, `.github/workflows/test.yml` lance `npm run check` puis `npm test` sur Windows et sur Linux (onglet **Actions** du dépôt, ou la coche à côté du commit). Sur Linux, il lance aussi `npm run lint` (ESLint) et installe pour la durée du test Playwright et Chromium (jamais dans `package.json`), avec `CORTEX_TEST_BROWSER=1` : `test_page` y parcourt la page et celle du téléphone dans le navigateur, et `test_safe_html` y vérifie qu'une réponse de l'assistant ne charge rien d'Internet. Sous Windows, ces parties dans le navigateur sont sautées. Les suites sont partagées entre plusieurs machines (`npm test -- --part=2/5` : la deuxième part sur cinq, les cinq de même poids d'après `test/durations.json`), trois à la fois sur chacune, dont deux d'écran au plus (`--jobs=3 --pages=2`) : toutes tournent, sur les deux systèmes (`test_run_parts` vérifie qu'aucune n'est oubliée). Rien n'est bloqué par un échec : c'est un signal, à regarder avant de fusionner dans `develop` et avant une release.
 
 ## Un correctif urgent
 
@@ -146,6 +147,7 @@ npm test         # toutes les suites de tests
 ```powershell
 npm test                  # tout, sauf la recherche par le sens
 npm test -- --all         # + recherche par le sens (télécharge un modèle de ~280 Mo la première fois)
+npm test -- --changed     # seulement les suites que ta branche touche depuis develop ; dit celles laissées à GitHub
 npm test -- mail share    # seulement les suites dont le nom contient « mail » ou « share »
 node test/test_search.js  # une suite seule
 ```

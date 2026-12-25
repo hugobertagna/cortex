@@ -28,6 +28,14 @@ const refuses = (p, code) => assert.rejects(p, (e) => { assert.strictEqual(e.cod
   assert.deepStrictEqual(ops, OPERATIONS);
   for (const o of ops) assert.deepStrictEqual(Object.keys(o), ['ref', 'label', 'amount', 'bookedOn', 'paidOn']);
 
+  // en cours : à part, trois champs, sans référence ; un service d'avant n'en parle pas
+  assert.deepStrictEqual(await bank.waiting(), []);
+  fake.set({ waiting: [{ label: 'ACHAT CB EN COURS', amount: -4.2, on: null, ref: 'X', iban: 'x' }, { label: 'ACHAT CB LIBRAIRIE EXEMPLE', amount: -7, on: '2026-01-21' }] });
+  assert.deepStrictEqual(await bank.waiting(), [{ label: 'ACHAT CB EN COURS', amount: -4.2, on: null }, { label: 'ACHAT CB LIBRAIRIE EXEMPLE', amount: -7, on: '2026-01-21' }]);
+  assert.deepStrictEqual(await bank.operations(), OPERATIONS);
+  for (const waiting of [{}, 'x', [null], [{ label: 'x', amount: '4', on: null }], [{ label: 'x', amount: 4, on: 'hier' }]]) { fake.set({ waiting }); await refuses(bank.waiting(), 'format'); }
+  fake.set({ waiting: undefined });
+
   // verrouillée : une erreur qui le dit, jamais une liste vide (« rien de neuf » serait faux)
   fake.set({ state: 'locked' });
   await refuses(bank.operations(), 'locked');

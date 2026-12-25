@@ -1,8 +1,9 @@
-// Ce que fait le service cortex-banque : une liste fermée d'ordres (ORDERS), et une lecture par jour. Aucun ordre ne rend
-// la clé, l'identifiant de l'accord, celui du compte ni un IBAN. Menaces et limites : docs/banque/SECURITE.md.
+// Ce que fait le service cortex-banque : une liste fermée d'ordres (ORDERS), et trois lectures par jour (HOURS). Aucun
+// ordre ne rend la clé, l'identifiant de l'accord, celui du compte ni un IBAN. Menaces et limites : docs/banque/SECURITE.md.
 //
 // Contenu du coffre (coffre.js), tout chiffré : { key, certificate, certificateUntil, application, agreement: { session, application,
-// account, hash, until, ended }, closing: [{ session, application } à terminer], operations, reads: [heures des lectures], lastRead, error, next }
+// account, hash, until, ended }, closing: [{ session, application } à terminer], operations, waiting (en cours, remplacée à chaque lecture),
+// reads: [heures des lectures], alone: [celles faites sans clic], lastRead, error, next }
 'use strict';
 const crypto = require('crypto');
 const { Coffre } = require('./coffre');
@@ -24,7 +25,13 @@ const KEEP_DAYS = 180;
 // banque que l'utilisateur est là (il faudrait envoyer son adresse internet).
 const MAX_READS = 4;
 const RETRY_MS = 6 * 3600e3; // après un échec (FAQ d'Enable Banking)
-const MORNING = 6; // la lecture du jour, à partir de cette heure-là
+// sans clic : trois par jour, dans la demi-heure qui suit ces heures-là ; la quatrième reste pour son clic
+const HOURS = [6, 13, 19];
+const SPREAD = 20; // minutes, tirées au hasard ; tick passe toutes les 10
+const MAX_ALONE = MAX_READS - 1;
+const ALONE_MS = DAY - 30 * 60e3; // celle d'hier à la même heure, un peu plus tard, ne retarde pas celle d'aujourd'hui
+const GAP_MS = 2 * 3600e3; // lue il y a moins longtemps : la suivante attend l'heure d'après
+const WAIT_MS = 3600e3; // retenue plus longtemps par le maximum : elle saute, sinon elle décalerait toutes les suivantes
 const MAX_PAGES = 100;
 const READ_MS = 5 * 60e3; // une lecture entière, toutes ses pages
 const MAX_OPERATIONS = 20000;
@@ -72,6 +79,12 @@ class Banque {
   _api(application = this._open().application) { return createApi({ key: this._open().key, application, net: this.net, now: this.now }); }
   _live(c = this.vault.content) { return Boolean(c?.agreement) && !c.agreement.ended && c.agreement.until > this.now(); }
   _recent(c = this.vault.content) { return (c.reads || []).filter((t) => this.now() - t < DAY); }
+  _alone(c = this.vault.content) { return (c.alone || []).filter((t) => this.now() - t < ALONE_MS); }
+  // l'heure où le maximum laisse de nouveau lire sans clic ; 0 : maintenant
+  _free(asked) {
+    const from = (list, max, ms) => (list.length < max ? 0 : list[list.length - max] + ms);
+    return Math.max(from(this._recent(), MAX_READS, DAY), asked ? 0 : from(this._alone(), MAX_ALONE, ALONE_MS));
+  }
 
   status() {
     if (!this.vault.exists) return { state: 'new' };
@@ -90,7 +103,7 @@ class Banque {
     if (!this.vault.exists) {
       if (typeof password !== 'string') throw new Refus('password', 'Tape ton mot de passe Cortex.');
       const c = await createCertificate(new Date(this.now()));
-      await this.vault.create(password, { key: c.key, certificate: c.certificate, certificateUntil: c.until.getTime(), application: null, agreement: null, closing: [], operations: [], reads: [], lastRead: null, error: null, next: 0 });
+      await this.vault.create(password, { key: c.key, certificate: c.certificate, certificateUntil: c.until.getTime(), application: null, agreement: null, closing: [], operations: [], waiting: [], reads: [], alone: [], lastRead: null, error: null, next: 0 });
     }
     return { certificate: this._open().certificate };
   }
@@ -175,10 +188,10 @@ class Banque {
     const other = Boolean(before) && before.hash !== hash;
     this._save({
       application, agreement: { ...got, account: account.uid, hash, until, ended: false }, closing: before && !before.ended ? [...closing, { session: before.session, application: before.application }] : closing,
-      error: null, next: 0, ...(other ? { operations: [], lastRead: null } : { operations }),
+      error: null, next: 0, ...(other ? { operations: [], waiting: [], lastRead: null } : { operations }),
     });
     await this._close();
-    this.tick(); // tout de suite : beaucoup de banques ne donnent tout l'historique que pendant la première heure
+    this.tick({ asked: true }); // tout de suite : beaucoup de banques ne donnent tout l'historique que pendant la première heure
     return this.status();
   }
 
@@ -193,12 +206,15 @@ class Banque {
     try { await this._api(application)('DELETE', `/sessions/${session}`); } catch (e) { if (e.code !== 'ended') throw e; }
   }
 
-  // la lecture du jour, si elle est due. Jamais d'erreur : l'état la dit.
-  tick() {
+  // la lecture du matin, du midi ou du soir, si elle est due. Jamais d'erreur : l'état la dit. asked : elle suit un accord
+  // qu'il vient de donner, ce n'est pas une des trois
+  tick({ asked = false } = {}) {
     return this._queue(async () => {
-      if (!this.vault.unlocked || !this._live() || this.now() < (this.vault.content.next || 0) || this._recent().length >= MAX_READS) return;
-      await this._fetch();
-    }).catch((e) => this.onError('lecture du jour', e));
+      if (!this.vault.unlocked || !this._live() || this.now() < (this.vault.content.next || 0)) return;
+      const free = this._free(asked);
+      if (free) { if (free - this.now() > WAIT_MS) this._save({ next: nextRead(this.now()) }); return; }
+      await this._fetch({ alone: !asked });
+    }).catch((e) => this.onError('lecture sans clic', e));
   }
 
   async read({ fresh }) {
@@ -215,19 +231,17 @@ class Banque {
     }
     const c = this._open();
     if (!c.agreement) throw new Refus('unlinked', "La banque n'est pas reliée.");
-    return { operations: c.operations, lastRead: c.lastRead };
+    return { operations: c.operations, waiting: c.waiting || [], lastRead: c.lastRead };
   }
 
-  async _fetch() {
+  async _fetch({ alone = false } = {}) {
     const start = this.now();
-    this._save({ reads: [...this._recent(), start] }); // compté avant de partir, même si elle échoue
+    this._save({ reads: [...this._recent(), start], alone: [...this._alone(), ...(alone ? [start] : [])] }); // compté avant de partir, même si elle échoue
     this.reading = true;
     try {
       const got = await this._transactions();
       const c = this.vault.content;
-      const next = new Date(start + DAY);
-      next.setHours(MORNING, crypto.randomInt(60), 0, 0);
-      this._save({ operations: merge(c.operations, got, { since: isoDay(start - KEEP_DAYS * DAY) }), lastRead: start, error: null, next: next.getTime() });
+      this._save({ operations: merge(c.operations, got.operations, { since: isoDay(start - KEEP_DAYS * DAY) }), waiting: got.waiting, lastRead: start, error: null, next: nextRead(start) });
     } catch (e) {
       const known = e instanceof Refus;
       this._save({
@@ -243,6 +257,7 @@ class Banque {
     const first = this.now() - FIRST_DAYS * DAY;
     const from = isoDay(lastRead ? Math.max(first, lastRead - OVERLAP_DAYS * DAY) : first);
     const stop = this.now() + READ_MS;
+    const today = isoDay(this.now() + DAY); // le jour change ici avant l'heure universelle
     const all = async (params) => {
       const api = this._api(agreement.application);
       const list = [];
@@ -251,7 +266,7 @@ class Banque {
         if (this.now() >= stop) throw new Refus('timeout', "La lecture dure trop longtemps : arrêtée, rien n'est enregistré.");
         const r = await api('GET', `/accounts/${agreement.account}/transactions`, { params: { ...params, continuation_key: key } });
         if (!Array.isArray(r.transactions)) throw new Refus('format', "Réponse illisible d'Enable Banking : rien n'est enregistré.");
-        for (const t of r.transactions) list.push(pick(t));
+        for (const t of r.transactions) list.push(pick(t, today));
         if (list.length > MAX_OPERATIONS) break;
         if (r.continuation_key == null || r.continuation_key === '') return list; // une page vide avec une suite n'est pas la fin (FAQ)
         if (typeof r.continuation_key !== 'string' || r.continuation_key.length > 4096) throw new Refus('format', "Réponse illisible d'Enable Banking : rien n'est enregistré.");
@@ -264,9 +279,9 @@ class Banque {
       if (e.code !== 'period') throw e;
       list = await all({ date_from: from, strategy: 'longest' }); // aussi loin que la banque l'accepte
     }
-    const { operations, skipped } = settle(list);
+    const { operations, waiting, skipped } = settle(list);
     if (skipped && !operations.length) throw new Refus('format', "Aucune opération lisible dans la réponse d'Enable Banking : rien n'est enregistré.");
-    return operations.filter((o) => o.bookedOn >= from);
+    return { operations: operations.filter((o) => o.bookedOn >= from), waiting };
   }
 
   // all : la clé aussi. force : même si Enable Banking ne répond pas, ou coffre fermé (mot de passe oublié).
@@ -281,7 +296,7 @@ class Banque {
         closed = true;
       } catch (e) { if (force !== true) throw e; }
       // tout effacer ne dépend pas de ce fichier : abîmé, ou le disque plein, il s'efface quand même
-      if (all !== true) this._save({ agreement: null, closing: [], operations: [], lastRead: null, error: null, next: 0 });
+      if (all !== true) this._save({ agreement: null, closing: [], operations: [], waiting: [], lastRead: null, error: null, next: 0 });
     } else if (!(all === true && force === true)) throw new Refus('locked', LOCKED);
     if (all === true) this.vault.destroy();
     return { ...(all === true ? { state: 'new' } : { state: 'unlinked' }), closed };
@@ -289,6 +304,17 @@ class Banque {
 }
 
 const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+// la prochaine heure de lecture, aujourd'hui ou demain
+function nextRead(start) {
+  for (let day = 0; ; day++) {
+    for (const h of HOURS) {
+      const d = new Date(start);
+      d.setDate(d.getDate() + day);
+      d.setHours(h, crypto.randomInt(SPREAD), 0, 0);
+      if (d.getTime() >= start + GAP_MS) return d.getTime();
+    }
+  }
+}
 // le seul compte courant de l'accord ; à défaut, le seul compte s'il est d'un genre non précisé ; sinon aucun
 function pickAccount(accounts) {
   const list = (Array.isArray(accounts) ? accounts : []).filter((a) => isId(a?.uid));

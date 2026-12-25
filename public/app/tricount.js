@@ -1,6 +1,6 @@
 // Tricount dans la page du PC : les liens collés dans Réglages (#accTricount) et ce que l'écran Dépenses
-// montre (tricountBlock ; la liste et la pile sont dans public/app/spending.js). Lecture seule : Cortex n'écrit jamais
-// dans un tricount, et rien ne part dans Mes Dépenses sans un clic (lib/routes/tricount.js).
+// montre (tricountBlock ; la liste et la pile sont dans public/app/spending.js). Rien ne part dans Mes Dépenses ni dans
+// un tricount (« Ajouter au Tricount », public/tricount-add.js) sans un clic (lib/routes/tricount.js).
 // Titres, noms et libellés viennent d'autres personnes : toujours échappés.
 const triState = { data: null, all: false, seq: 0 };
 const triPost = (what, body) => api('/api/tricount/' + what, { method: 'POST', body });
@@ -29,7 +29,7 @@ function drawTricounts(d) {
   box.innerHTML = `<details${open || d.lists.length || d.stopped ? ' open' : ''}><summary><b>Tricount</b> : ${d.lists.length ? 'tes dépenses partagées' : 'proposer aussi tes dépenses partagées'}</summary>
     ${d.stopped ? `<div class="acc-err">${esc(d.stopped.message)}</div><div class="row"><button type="button" class="link-btn small" data-tri-do="forget">Tout débrancher</button></div>` : ''}
     ${rows}
-    <p>Cortex lit tes dépenses, sans rien écrire dans le tricount. Ce n'est pas un accès officiel : Cortex se présente comme l'appli Android de Tricount, sous une installation anonyme (ni compte, ni e-mail). Tricount peut le bloquer un jour.
+    <p>Cortex lit tes dépenses. Il n'écrit dans un tricount que si tu cliques sur « Ajouter au Tricount » : une ligne à la fois, jamais celle de quelqu'un d'autre. Ce n'est pas un accès officiel : Cortex se présente comme l'appli Android de Tricount, sous une installation anonyme (ni compte, ni e-mail). Tricount peut le bloquer un jour.
     Dans Tricount : <b>Partager</b>, copie le lien, colle-le ici.</p>
     <form id="accTriForm" class="acc-form"><label>Lien de partage<input name="link" type="text" required placeholder="https://tricount.com/t…" autocomplete="off" value="${esc(typed)}"></label>
     <div class="row"><button class="btn-primary" type="submit">Lire ce tricount</button><span class="msg" id="accTriMsg"></span></div></form></details>`;
@@ -77,6 +77,18 @@ async function tricountBlock({ fresh = false } = {}) {
   try { d = await api('/api/tricount' + (query ? '?' + query : '')); } catch { d = triState.data; } // ce qui était lu reste
   if (seq !== triState.seq) return;
   triState.data = d;
+  window.CortexTricountPart.set(d);
   drawSpend();
   if (d && prefsShown('money')) drawTricounts(d);
 }
+
+// ---------- « Ajouter au Tricount » (public/tricount-add.js) ----------
+// une ligne écrite ou retirée : les cartes, « À noter », et la fiche ouverte (compte ou dépense)
+function triChanged() { bankBlock(); moneyEvent(); return tricountBlock(); }
+let triFrom = null; // le bouton cliqué : le focus y revient
+window.CortexTricountAdd.mount($('#triAddBody'), {
+  get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message, toast,
+  show: () => { triFrom = document.activeElement; $('#triAddModal').classList.remove('hidden'); },
+  close: () => { $('#triAddModal').classList.add('hidden'); if (triFrom?.isConnected) triFrom.focus({ preventScroll: true }); },
+  changed: () => triChanged(), due: () => triState.data?.due,
+});

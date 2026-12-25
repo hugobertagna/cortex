@@ -68,7 +68,7 @@ const getJson = async (url, opts) => {
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status });
   return j;
 };
-const submit = (text) => (state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
+const submit = (text) => (state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text, { said: text.trim() !== state.asked }));
 
 // ---------- les écrans : un par onglet ; chacun s'inscrit depuis son script, goScreen en change ----------
 // registerScreen(nom, { el, tab, title, box, search, open(args), again(), close() })
@@ -114,7 +114,7 @@ function drawFrame() {
   const full = !$('#review').hidden || (s.el === notes && (reading() || nstate.find)); // une note, la recherche, des fiches : tout l'écran
   for (const x of screens.values()) x.el.hidden = x.el !== s.el || over;
   const top = $('#top');
-  top.hidden = over || full;
+  top.hidden = over || full || (s.el === notes && dirs.length > 0); // un dossier a sa propre barre
   top.className = state.view === 'day' ? 'c-seyes c-on-ink' : '';
   if (typeof s.title === 'function') $('#title').innerHTML = s.title(); else $('#title').textContent = s.title;
   $('#sub').hidden = state.view !== 'day';
@@ -122,6 +122,7 @@ function drawFrame() {
   $('#find').hidden = !s.search;
   $('#chats').hidden = $('#new').hidden = state.view !== 'chat';
   $('#tabs').hidden = full;
+  moneyPlace(); // public/m/account.js
   for (const [n, x] of screens) { const b = $('#' + x.tab); if (n === state.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   drawBox();
 }
@@ -161,7 +162,7 @@ function sendState() {
 const panels = [];
 function holdFocus() {
   const top = panels[panels.length - 1]?.el;
-  for (const el of document.body.children) if (el.id !== 'toast' && el.id !== 'dadded' && el.tagName !== 'SCRIPT') el.inert = Boolean(top) && el !== top;
+  for (const el of document.body.children) if (el.id !== 'toast' && el.id !== 'dadded' && el.id !== 'mundo' && el.tagName !== 'SCRIPT') el.inert = Boolean(top) && el !== top;
 }
 function openPanel(name, el, close, focus = el.querySelector('h2')) {
   if (!el.hidden) return;
@@ -184,10 +185,14 @@ function closePanel(name, el) {
 document.addEventListener('click', (e) => { const p = panels[panels.length - 1]; if (p && e.target === p.el && p.el.classList.contains('vset')) p.close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) panels[panels.length - 1]?.close(); });
 // la feuille suit ce que le clavier laisse voir (Safari ne réduit pas la page)
+let fitted = 0;
 function fitPanels() {
   const v = window.visualViewport;
   document.documentElement.style.setProperty('--vvh', v.height + 'px');
   document.documentElement.style.setProperty('--vvt', v.offsetTop + 'px');
+  // le clavier vient de réduire la page : le champ où l'on écrit reste au-dessus de la barre des cartes (scroll-padding de .pend)
+  if (typing(document.activeElement) && document.activeElement.closest('.pend') && fitted !== v.height) document.activeElement.scrollIntoView({ block: 'nearest' });
+  fitted = v.height;
 }
 if (window.visualViewport) { for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, fitPanels); }
 

@@ -42,7 +42,10 @@ function pure() {
   assert.deepStrictEqual(why({ unsure: true }, { amount: '20,00' }), [null, null, false], 'corrigée par lui : plus de doute, mais jamais cochée d\'avance');
   assert.deepStrictEqual(why({ amount: null, needsRead: true }), ['montant à taper', null, false]);
   assert.deepStrictEqual(why({ guessed: true, category: 'Autre' }), [null, 'catégorie à vérifier', false]);
-  assert.deepStrictEqual([why({ decide: 'part' }), why({ decide: 'mirror' })], [[null, 'un partage proposé, sur sa carte', false], [null, 'même montant rendu, sur sa carte', false]], 'une question : jamais cochée d\'avance');
+  assert.deepStrictEqual([why({ decide: 'part' }), why({ decide: 'mirror' }), why({ decide: 'inside' })], [[null, 'un partage proposé, sur sa carte', false], [null, 'même montant rendu, sur sa carte', false], [null, 'peut-être un virement entre tes comptes, sur sa carte', false]], 'une question : jamais cochée d\'avance');
+  assert.deepStrictEqual([why({ decide: 'inside', guessed: true })[1], why({ decide: 'part', guessed: true })[1]], ['peut-être un virement entre tes comptes, sur sa carte', 'un partage proposé, sur sa carte'], 'sa question passe avant la catégorie à vérifier');
+  const pair = List.rows(['part', null].map((decide, n) => ({ ...card({ decide }), key: 'b:' + n })));
+  assert.deepStrictEqual(pair.map((r) => r.look), ['un partage proposé, sur sa carte', 'même prix qu\'une autre'], 'et avant « même prix qu\'une autre »');
   assert.deepStrictEqual(why({ decide: 'part' }, { shared: true, myShare: '5' }), [null, null, true]);
   assert.deepStrictEqual(why({}, { shared: true, myShare: '' }), ['ta part à taper', null, false]);
   assert.deepStrictEqual(why({}, { shared: true, myShare: '25' }), ['ta part à taper', null, false], 'plus que le montant');
@@ -74,7 +77,7 @@ async function batches() {
       if (!client.status().connected) await client.connect({ url: app.url, key: WRITE });
       w.s = new Spending({ items: new Map(mails.map((m) => [m.id, m])) }, { dir, client, own: () => new Set(['moi@x.fr']), now: () => Date.now() + w.t });
       const list = { id: 'T1', title: 'Annecy', me: 'moi', members: [{ uuid: 'moi', name: 'Moi' }, { uuid: 'paul', name: 'Paul' }] };
-      w.tri = new TricountCards({ dir, spending: w.s, client, tricount: { status: () => ({ lists: [list] }), entries: () => tri } });
+      w.tri = new TricountCards({ dir, settings: () => ({ tricountPart: { when: 'now' } }), /* sa part tout de suite ; d'office : test_part_tricount */ spending: w.s, client, tricount: { status: () => ({ lists: [list] }), entries: () => tri } });
       w.b = new SpendBatch({ dir, spending: w.s, tricountCards: w.tri, gapMs: 5, onChange: (e) => w.events.push(e) });
       app.db.seen = [];
     };

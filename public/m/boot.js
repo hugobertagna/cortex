@@ -14,9 +14,11 @@ $('#new').addEventListener('click', () => {
   stopSpeaking();
   fetch('/api/ai/reset', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ chatId: state.chatId }) }).catch(() => {});
   state.chatId = newId();
+  state.unsent = null;
   aboutMail(null);
   state.actions = [];
   renderActions();
+  direct.clear();
   store.set('cortexChat', ''); // the one left stays in « Conversations »
   goScreen('chat');
   empty();
@@ -34,6 +36,7 @@ if (was?.note && was.under) layers.set('view', { close: () => goScreen('day'), t
 // revenu de la page de connexion : l'écran d'avant, puis ce qui était tapé (kept.js)
 const typed = takeTyped();
 if (typed && !typed.who && screens.has(typed.view)) state.view = typed.view;
+moneyLinked.load();
 goScreen(state.view);
 if (was?.note && onScreen().el === notes) openNoteView(was.note, { push: false, absent: was.absent || false });
 sharedLink();
@@ -46,10 +49,10 @@ const startParams = new URLSearchParams(location.search);
 if (startParams.get('web')) {
   history.replaceState(history.state, '', location.pathname);
   goScreen('chat');
-  deskBack(startParams.get('web'), startParams.get('c'));
+  deskBack(startParams.get('web'), startParams.get('c'), startParams.get('vocal') === '1');
 }
 // « Dis Siri, parle à Cortex » : /m.html?vocal=1 ouvre le mode vocal (un toucher le lance si le navigateur l'exige)
-if (startParams.get('vocal') === '1') {
+if (startParams.get('vocal') === '1' && !startParams.get('web')) {
   history.replaceState(history.state, '', location.pathname);
   openVoice();
 }

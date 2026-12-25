@@ -2,7 +2,7 @@
 // celle de la maquette (mercredi 23 décembre 2026, 10:19, heure de Paris). Tout ce qui écrit : le vrai serveur, de vraies
 // notes et un faux agenda iCloud. Sauté sans Playwright. CORTEX_DAY_SCENE filtre les scènes ; CORTEX_SHOTS = dossier des
 // captures (390 × 844).
-/* global window, document, innerHeight, getComputedStyle, loadDay, Touch, TouchEvent -- dans page.evaluate, côté page */
+/* global window, document, innerHeight, getComputedStyle, loadDay, needs, Touch, TouchEvent -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -94,7 +94,7 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
     if (fix) {
       await m.clock.install({ time: new Date(NOW) });
       await m.route('**/api/dashboard?*', (r) => (m.fix === 'down' ? r.abort() : m.fix === 'hang' ? null : r.fulfill({ json: m.fix })));
-      await m.route('**/api/accounts', (r) => r.fulfill({ json: m.accounts || [] }));
+      await m.route('**/api/health', (r) => { const items = require(repo + '/lib/health').evaluate({ accounts: m.accounts || [] }, Date.parse(NOW)); return r.fulfill({ json: { items, needs: require(repo + '/lib/needs').needsOf(items) } }); });
       for (const p of ['**/api/tasks/*', '**/api/calendar/event', '**/api/school/revisions', '**/api/accounts/sync']) await m.route(p, (r) => { m.sent.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]); return r.fulfill({ json: { ok: true, added: 2, days: ['2026-12-28', '2026-12-30'] } }); });
     }
     await m.goto(url + '/m.html', { waitUntil: 'load' });
@@ -144,7 +144,7 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
         'En retard', '11 déc. Résilier l\'ancienne assurance', '21 déc. Envoyer le dossier de logement',
         '8:00 2 cours jusqu\'à 10:00 Maths, Anglais', '★ 10:19', '10:59 Point avec le tuteur Bureau 204, dans 40 min', '14:00 Kiné Lyon 3', '18:00 Entraînement de basket Gymnase Bellecombe',
         'À faire aujourd\'hui', 'Maths Exercices 12 à 18 page 94', 'Appeler mamie', 'Payer la cotisation du club',
-        'Réviser Fiches de maths et de SVT 8', 'Contrôle dans 8 jours Maths, les dérivées, et 1 autre ensuite',
+        'Réviser Fiches de maths et de SVT 8', 'Contrôle dans 8 jours Maths, les dérivées, et 1 autre ensuite', 'Calendrier',
         'Demain, jeudi 24', '8:00 3 cours jusqu\'à 11:00 Maths, SVT, Histoire', '17:00 Dentiste Lyon', 'Acheter un cadeau pour Jules',
         'Vendredi 25, Noël', '12:00 Repas de famille Chez mamie', 'Anglais Expression écrite',
         'Plus tard', '20 janv. Rendre les clés', 'Sans date', 'Trier les photos',
@@ -178,9 +178,9 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
     async 'vide, en cours, erreur'() {
       const v = await open({ fix: { ...EMPTY } });
       assert.strictEqual(await flat(v, '#sub'), 'Ta journée est libre.');
-      assert.match(await flat(v, '#day'), /Rien de prévu aujourd'hui\. Touche ＋ et écris comme tu parles : « DM de maths pour jeudi »\. Pour voir tes rendez-vous, branche ton agenda depuis ton PC\./);
+      assert.match(await flat(v, '#day'), /Rien de prévu aujourd'hui\. Touche ＋ et écris comme tu parles : « DM de maths pour jeudi »\. ?Brancher un agenda/);
       const on = await open({ fix: { ...EMPTY, calendars: 2 } });
-      assert.doesNotMatch(await flat(on, '#day'), /branche/, 'un agenda est déjà branché');
+      assert.doesNotMatch(await flat(on, '#day'), /Brancher/, 'un agenda est déjà branché');
       const c = await open({ fix: 'hang', wait: false });
       await c.waitForSelector('#day .c-sk');
       assert.strictEqual(await flat(c, '#sub'), 'Un instant…');
@@ -211,18 +211,20 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
     async 'un compte qui ne se met plus à jour'() {
       const m = await open({ fix: DAY() });
       m.accounts = [{ id: 'o', type: 'outlook', label: 'Outlook', relogin: true, lastSync: Date.parse(NOW) - 864e5 }];
-      await m.evaluate(() => loadDay());
-      await says(m, '#day .c-say', /Outlook.*Reconnecte-le.*sur ton PC/);
+      await m.evaluate(() => needs.load());
+      await says(m, '#day .c-say', /« Outlook » attend que tu te reconnectes/);
+      assert.ok(await m.locator('#day .c-say button', { hasText: 'Reconnecter' }).isVisible(), 'le geste se fait d\'ici');
       m.accounts = [{ id: 'g', type: 'gmail', label: 'Gmail', error: 'réseau coupé', lastSync: Date.parse(NOW) - 864e5 }];
-      await m.evaluate(() => loadDay());
+      await m.evaluate(() => needs.load());
       await m.click('#day .c-say button >> text=Réessayer');
       await until(() => m.sent.some(([p, b]) => p === '/api/accounts/sync' && b.id === 'g'), 'la synchro redemandée');
       m.accounts = ['Gmail', 'iCloud', 'Drive'].map((label, i) => ({ id: 'x' + i, type: 'gmail', label, error: 'réseau coupé', lastSync: Date.parse(NOW) - 864e5 }));
-      await m.evaluate(() => loadDay());
+      m.sent.length = 0;
+      await m.evaluate(() => needs.load());
       await says(m, '#day .c-say', /3 comptes ne se mettent plus à jour/);
       assert.strictEqual(await m.locator('#day .c-say').count(), 1, 'une seule ligne');
-      await m.click('#day .c-say button');
-      await m.waitForSelector('#healthBox:not([hidden])');
+      await m.click('#day .c-say button >> text=Réessayer');
+      await until(() => m.sent.filter(([p]) => p === '/api/accounts/sync').length === 3, 'les trois redemandés d\'un seul toucher');
     },
     async 'cocher : tout de suite, puis la note'() {
       const m = await open();
@@ -233,6 +235,17 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       assert.ok(await box.isChecked(), 'faite aujourd\'hui : elle reste, à décocher');
       await box.uncheck();
       await until(() => /- \[ \] Acheter du pain/.test(note()), 'la note décochée');
+      // connexion lente : décochée avant la réponse à la coche. Le second geste attend le premier, et compte
+      const asked = []; let free; const go = new Promise((r) => { free = r; });
+      await m.route('**/api/tasks/toggle', async (r) => { asked.push(r.request().postDataJSON().done); const out = await r.fetch(); await go; await r.fulfill({ response: out }); });
+      await m.route('**/api/dashboard?*', async (r) => { await go; await r.continue(); });
+      await box.check();
+      await until(() => /- \[x\] Acheter du pain/.test(note()), 'la note cochée de nouveau');
+      await box.uncheck();
+      free();
+      await until(() => /- \[ \] Acheter du pain/.test(note()), 'décochée malgré la réponse en retard');
+      await m.waitForTimeout(700);
+      assert.deepStrictEqual([asked, await box.isChecked(), await m.getByText('La tâche a changé ailleurs').count()], [[true, false], false, 0]);
     },
     async 'une tâche : déplacer, changer le texte, ouvrir sa note'() {
       const m = await open();
@@ -476,6 +489,32 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       await shut(m);
       assert.deepStrictEqual(cal[2], ['delete', 'u1']);
       await m.waitForFunction(() => !/Dentiste/.test(document.querySelector('#day').innerText));
+    },
+    async 'un rendez-vous qui a changé d\'identifiant, pendant que la journée se relit déjà'() {
+      const m = await open({ fix: DAY() });
+      const moved = DAY();
+      const id = moved.events.find((e) => e.title === 'Dentiste').id;
+      moved.events.find((e) => e.title === 'Dentiste').id = 'autre';
+      const asked = [];
+      const reads = [];
+      await m.route('**/api/calendar/event', (r) => {
+        const b = r.request().postDataJSON();
+        asked.push([b.op, b.event]);
+        return b.event === 'autre' ? r.fulfill({ json: { ok: true } }) : r.fulfill({ status: 400, json: { error: 'Événement introuvable : donne son identifiant exact.' } });
+      });
+      await m.route('**/api/dashboard?*', (r) => { reads.push(() => r.fulfill({ json: moved })); });
+      const read = async (n) => { for (let i = 0; i < 200 && reads.length < n; i++) await m.waitForTimeout(25); assert.ok(reads.length >= n, 'la journée est relue'); };
+      await openEvent(m, 'Dentiste');
+      await act(m, 'Supprimer de l\'agenda').click();
+      await m.click('#daySheet .danger');
+      await read(1); // introuvable : la page relit la journée pour le retrouver…
+      await m.evaluate(() => { loadDay(); }); // … et une autre relecture la double, comme celle qui suit une écriture
+      await read(2);
+      await reads[0]();
+      await m.waitForTimeout(150); // la première réponse est arrivée, la seconde pas encore
+      await reads[1]();
+      await shut(m);
+      assert.deepStrictEqual(asked, [['delete', id], ['delete', 'autre']]);
     },
     async 'un rendez-vous qui ne se modifie pas, ou se répète'() {
       const m = await open({ fix: DAY() });

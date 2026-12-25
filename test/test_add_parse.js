@@ -61,6 +61,16 @@ for (const s of ['DM pour le 15 janvier', 'Dentiste le 12/01', 'rdv lundi en hui
 // ---------- another kind, chosen by the user ----------
 assert.deepStrictEqual(pick(u('coiffeur vendredi 15h30', { kind: 'task' }), 'kind', 'title', 'date', 'time'), ['task', 'Coiffeur 15h30', '2026-12-25', null], 'en tâche, l\'heure reste dans le texte');
 assert.deepStrictEqual(pick(u('Dentiste demain', { kind: 'event' }), 'title', 'date', 'time'), ['Dentiste', '2026-12-24', null]);
+// le jour touché dans le calendrier : pris si la phrase n'en dit pas un autre, et une heure seule est alors une heure
+const on = (s) => pick(u(s, { kind: 'event', day: '2027-01-07' }), 'title', 'date', 'time', 'end');
+assert.deepStrictEqual(on('Coiffeur 15h30'), ['Coiffeur', '2027-01-07', '15:30', null]);
+assert.deepStrictEqual(on('Coiffeur à 15h30'), ['Coiffeur', '2027-01-07', '15:30', null], 'ni aujourd\'hui ni demain');
+assert.deepStrictEqual(on('Piscine de 14h à 16h'), ['Piscine', '2027-01-07', '14:00', '16:00']);
+assert.deepStrictEqual(on('Dentiste'), ['Dentiste', '2027-01-07', null, null]);
+assert.deepStrictEqual(on('Coiffeur vendredi 15h30'), ['Coiffeur', '2026-12-25', '15:30', null], 'le jour écrit gagne');
+assert.deepStrictEqual(on('Réviser 3h'), ['Réviser 3h', '2027-01-07', null, null], 'une durée');
+assert.deepStrictEqual(u('Coiffeur 15h30', { kind: 'event', day: '2027-01-07' }).marks.map((m) => m.what), ['time']);
+assert.deepStrictEqual(pick(u('Coiffeur 15h30'), 'kind', 'title', 'time'), ['task', 'Coiffeur 15h30', null], 'sans jour touché, comme avant');
 assert.strictEqual(u('Maths : exercices 4 à 7', { kind: 'task' }).title, 'Maths : Exercices 4 à 7', 'la matière n\'est pas perdue');
 assert.strictEqual(u('Acheter un livre de maths', { kind: 'task' }).title, 'Acheter un livre de maths');
 assert.deepStrictEqual(pick(u('courses 34', { kind: 'spend' }), 'title', 'amount'), ['Courses', 34]);
@@ -259,6 +269,18 @@ async function box() {
       // Échap closes the open fact first, then the window (the field emptied)
       await page.click('[data-f=date]'); await page.keyboard.press('Escape');
       assert.deepStrictEqual([await active(), (await page.inputValue('#capInput')).length > 0], ['date', true]);
+      // slow: sent before the calendars are read, it waits for them, then goes
+      let free; const go = new Promise((r) => { free = r; });
+      await page.route('**/api/calendar/favorite', async (r) => { await go; await r.continue(); });
+      await page.reload();
+      await type('Dentiste demain 9h');
+      await page.press('#capInput', 'Enter');
+      await page.waitForSelector('[data-go]:disabled .c-spin');
+      assert.strictEqual((await page.textContent('.c-add-note')).trim(), '', 'elle attend, rien à refaire');
+      free();
+      await done(/Dentiste/);
+      await page.unroute('**/api/calendar/favorite');
+      assert.match(ics.pop(), /Dentiste/);
       // no calendar, no Mes Dépenses: said, never sent
       await page.route('**/api/calendar/favorite', (r) => r.fulfill({ contentType: 'application/json', body: '{"writable":[],"chosen":null}' }));
       await page.route('**/api/spending/form', (r) => r.fulfill({ contentType: 'application/json', body: '{"account":{"connected":false}}' }));

@@ -24,7 +24,7 @@
 .spa .spa-btn.spa-go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 .spa .spa-btn:disabled { opacity: .55; cursor: default; }
 .spa :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.spa-after p { margin: 0 0 12px; line-height: 1.5; }
+:is(.spa-after, .spa-next) p { margin: 0 0 12px; line-height: 1.5; }
 .acc-box.spa-box { width: min(480px, calc(100vw - 32px)); }
 /* le téléphone : des boutons faits pour le doigt */
 .spa-phone :is(.spa-btn, .sp-mrow button) { min-height: 44px; }

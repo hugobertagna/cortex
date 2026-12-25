@@ -3,7 +3,7 @@
 // vraie connexion, dans Chromium en iPhone 13 ; faux Gmail et faux SMTP, faux agenda, faux Mes Dépenses, faux assistant.
 // Rien ne part tout seul, rien ne part deux fois ; gardé peu de temps, jamais montré avant la connexion, effacé par
 // « Verrouiller ». Sauté sans Playwright. CORTEX_KEPT_SCENE filtre les scènes, CORTEX_SHOTS = dossier des captures.
-/* global window, document, AudioContext, HTMLMediaElement, PageTransitionEvent, state, checkLock -- dans page.evaluate, côté page */
+/* global window, document, AudioContext, HTMLMediaElement, PageTransitionEvent, MediaRecorder, state, checkLock -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -45,6 +45,13 @@ function fakes() {
   };
   let gain = null;
   W.speak = (v) => { W.level = v; if (gain) gain.gain.value = v * 1.414; };
+  // le son vraiment enregistré : sous une machine chargée, un délai fixe touchait la bulle avant le premier morceau
+  const record = MediaRecorder.prototype.start;
+  MediaRecorder.prototype.start = function start(...a) {
+    W.recorded = 0;
+    this.addEventListener('dataavailable', (e) => { W.recorded += e.data.size; });
+    return record.apply(this, a);
+  };
   navigator.mediaDevices.getUserMedia = async () => {
     const ctx = new AudioContext();
     const osc = ctx.createOscillator();
@@ -131,6 +138,22 @@ function fakes() {
   }
   // la session finit : son cookie ne vaut plus rien
   const out = async (m) => { await m.evaluate(() => { window.__t.out = true; }); await m.context().clearCookies(); };
+  // un geste une fois la session finie : refusé, il mène à la connexion. Une demande de fond (la journée relue, un compte)
+  // a pu être refusée juste avant et y mener déjà : le geste n'a alors plus rien à toucher, et ce qui est tapé est gardé pareil
+  const last = async (m, gesture) => {
+    const left = m.waitForURL(/login\.html/);
+    left.catch(() => {}); // dit plus bas
+    const done = gesture();
+    await Promise.race([done, left.catch(() => {})]).catch(() => {}); // un geste raté sans départ : l'attente d'après le dit
+    done.catch(() => {});
+    await left;
+  };
+  // la page voit que la session est finie, et part : sa réponse n'est pas attendue, elle partirait avec elle. Une autre
+  // demande refusée a pu la faire partir avant : seul compte l'écran de connexion
+  const seen = async (m) => {
+    await m.evaluate(() => { if (typeof checkLock === 'function') checkLock(); }).catch((e) => { if (!/context was destroyed|navigat/i.test(e.message)) throw e; });
+    await m.waitForURL(/login\.html/);
+  };
   const kept = (m) => m.evaluate((k) => localStorage.getItem(k), KEY);
   // la page de connexion, où rien de ce qui était tapé n'est montré, puis la connexion ; rien ne part tout seul
   const WRITES = /^\/api\/(tasks|calendar|spending\/(add|photo|send)|capture|mail\/(reply|tidy)|read-later|ai\/chat|actions)/;
@@ -174,14 +197,13 @@ function fakes() {
   const sentIds = (m, p) => m.posts.filter((x) => x.path === p).map((x) => JSON.parse(x.body).id || JSON.parse(x.body).once);
   async function mail(m) { await m.click('#mailsTab'); await m.locator('#mlist [data-mid]', { hasText: SUBJECT }).click(); await vis(m, '#mReply'); }
   async function reply(m, text) { await mail(m); await m.click('#mReply'); await m.waitForFunction(() => document.querySelector('#rToLine').textContent.includes('@')); await m.fill('#rBody', text); }
-  async function voice(m) { if (await m.isVisible('#chatTab')) await m.click('#chatTab'); await m.click('#talk'); await m.waitForFunction(() => document.getElementById('voice').dataset.phase === 'listen'); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForTimeout(400); }
+  async function voice(m) { if (await m.isVisible('#chatTab')) await m.click('#chatTab'); await m.click('#talk'); await m.waitForFunction(() => document.getElementById('voice').dataset.phase === 'listen'); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForFunction(() => window.__t.recorded > 0); }
 
   const SCENES = {
     async 'une dépense de sa feuille : tous les champs, le même numéro'(m) {
       const v = await spend(m);
       await out(m);
-      await m.click('#spendBody [type=submit]');
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#spendBody [type=submit]'));
       const [id] = sentIds(m, '/api/spending/add');
       await again(m, v.desc);
       await spendBack(m, v);
@@ -194,21 +216,21 @@ function fakes() {
       assert.strictEqual(money.db.expenses.length, n + 1);
       // partie : une autre fin de session ne la rend pas
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m);
       assert.ok(await m.isHidden('#spendBox'));
     },
     async 'une dépense, la session finie par une autre demande ; « Tout effacer » l\'oublie'(m) {
       const v = await spend(m, { desc: 'Piles pour la lampe', amount: '7,10', shared: false, myShare: '', sharedWith: '' });
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, v.desc);
       await spendBack(m, v);
       await m.fill(SP('phrase'), 'pain 1,20');
       assert.strictEqual(await value(m, SP('desc')), v.desc, 'la phrase ne change pas un champ déjà tapé');
       await m.click('#spendBody [data-spa=clear]');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m);
       assert.strictEqual(await m.evaluate(() => document.querySelector('#spendBody [name=desc]')?.value || ''), '');
     },
@@ -219,7 +241,7 @@ function fakes() {
       await m.waitForSelector('#spendBody .spa-msg:not([hidden])');
       await m.unroute('**/api/spending/add');
       await out(m);
-      await m.click('#spendBody [type=submit]');
+      await last(m, () => m.click('#spendBody [type=submit]'));
       await again(m, 'Cahier perdu');
       await m.click('#spendBody [type=submit]');
       await told(m, /déjà/);
@@ -250,7 +272,7 @@ function fakes() {
       for (const [f, n, v] of [['date', 'date', dayN(4)], ['time', 'time', '17:15'], ['place', 'place', 'Salle 12']]) { await m.click(`#addBox button[data-f=${f}]`); await m.fill(`#addBox [name=${n}]`, v); await m.press(`#addBox [name=${n}]`, 'Enter'); }
       const facts = await m.innerText('#addBox .c-facts');
       await out(m);
-      await m.click('#addBox [data-go]');
+      await last(m, () => m.click('#addBox [data-go]'));
       await again(m, 'prof de piano');
       await vis(m, '#addBox');
       assert.strictEqual(await value(m, '#addInput'), 'Voir le prof de piano');
@@ -268,7 +290,7 @@ function fakes() {
       await m.waitForSelector('#addBox .c-add-note .c-say');
       await m.unroute('**/api/tasks');
       await out(m);
-      await m.click('#addBox [data-go]');
+      await last(m, () => m.click('#addBox [data-go]'));
       await again(m, 'attestation signée');
       await vis(m, '#addBox');
       await m.click('#addBox [data-go]');
@@ -282,7 +304,7 @@ function fakes() {
       await m.waitForFunction((d) => document.getElementById('nbody').dataset.id === 'Journal/' + d && !document.getElementById('f').hidden, dayN(0));
       await m.fill('#q', 'Idée : un exposé sur les abeilles');
       await out(m);
-      await m.click('#send');
+      await last(m, () => m.click('#send'));
       await again(m, 'abeilles');
       await vis(m, '#nread');
       await m.waitForFunction((d) => document.getElementById('nbody').dataset.id === 'Journal/' + d, dayN(0));
@@ -296,7 +318,7 @@ function fakes() {
       await m.click('#notesBtn');
       await m.fill('#q', 'Le tableau du cours');
       await out(m);
-      await m.setInputFiles('#galIn', { name: 'tableau.png', mimeType: 'image/png', buffer: PNG });
+      await last(m, () => m.setInputFiles('#galIn', { name: 'tableau.png', mimeType: 'image/png', buffer: PNG }));
       await again(m, 'Le tableau du cours');
       await becomes(m, '#q', 'Le tableau du cours');
       await told(m, /photo[\s\S]*reprends-la/);
@@ -306,7 +328,7 @@ function fakes() {
       await reply(m, 'Bonjour Madame,\n\nVoici mon attestation.');
       await m.fill('#rAsk', 'plus poli');
       await out(m);
-      await m.click('#rWrite');
+      await last(m, () => m.click('#rWrite'));
       await again(m, 'Voici mon attestation');
       await vis(m, '#replyBox');
       assert.strictEqual(await value(m, '#rBody'), 'Bonjour Madame,\n\nVoici mon attestation.');
@@ -344,7 +366,7 @@ function fakes() {
       const parts = () => m.locator('#rParts input').evaluateAll((l) => l.map((x) => x.checked));
       assert.deepStrictEqual(await parts(), [true, false]);
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, 'papa@exemple.fr');
       await vis(m, '#replyBox');
       assert.match(await m.innerText('#replyTitle'), /Transférer/);
@@ -358,7 +380,7 @@ function fakes() {
       await m.click('#mAsk');
       await m.fill('#q', 'Que me demande-t-elle ?');
       await out(m);
-      await m.click('#send');
+      await last(m, () => m.click('#send'));
       await again(m, 'Que me demande');
       await becomes(m, '#q', 'Que me demande-t-elle ?');
       await vis(m, '#about');
@@ -370,8 +392,7 @@ function fakes() {
     async 'la voix : dite, pas encore transcrite'(m) {
       await voice(m);
       await out(m);
-      await m.click('#vorb', { force: true });
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#vorb', { force: true }));
       await again(m);
       await becomes(m, '#q', 'Rappelle-moi de rendre le livre');
       assert.strictEqual(await m.evaluate(() => window.__t.stt), 1);
@@ -381,8 +402,7 @@ function fakes() {
     async 'la voix : au retour, Cortex ne répond pas ; la phrase attend la prochaine ouverture'(m) {
       await voice(m);
       await out(m);
-      await m.click('#vorb', { force: true });
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#vorb', { force: true }));
       const at0 = JSON.parse(await kept(m)).at;
       await m.addInitScript(() => { if (!sessionStorage.getItem('entend')) window.__t.deaf = true; });
       await login(m);
@@ -411,7 +431,7 @@ function fakes() {
       await m.click('#daySheet [data-act=text]');
       await m.fill('#daySheet [name=text]', 'Appeler mamie pour Noël');
       await out(m);
-      await m.click('#daySheet [type=submit]');
+      await last(m, () => m.click('#daySheet [type=submit]'));
       await again(m, 'mamie pour Noël');
       await vis(m, '#daySheet');
       assert.strictEqual(await value(m, '#daySheet [name=text]'), 'Appeler mamie pour Noël');
@@ -423,7 +443,7 @@ function fakes() {
       await m.fill('#daySheet [name=start]', '14:20');
       await m.fill('#daySheet [name=end]', '15:05');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, '14:20');
       await vis(m, '#daySheet');
       assert.deepStrictEqual([await value(m, '#daySheet [name=start]'), await value(m, '#daySheet [name=end]')], ['14:20', '15:05']);
@@ -434,10 +454,11 @@ function fakes() {
       const n = smtp.mails.length;
       await propose({ type: 'mail', to: 'claire.durand@ecole.exemple', subject: 'Sortie', body: 'Texte proposé.' });
       await m.evaluate(() => window.openPending());
+      await m.click('#pvPile [data-pv=more]');
       await m.click('#pvPile [data-pv=edit]');
       await m.fill('#pvPile [name=body]', 'Texte que j\'ai refait.');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, 'refait');
       await vis(m, '#pvPile [name=body]');
       assert.strictEqual(await value(m, '#pvPile [name=body]'), 'Texte que j\'ai refait.');
@@ -445,10 +466,11 @@ function fakes() {
       await m.click('#pendBack');
       // la même, dans la conversation
       await m.click('#chatTab'); await m.click('#chats'); await m.click('#clist [data-open=cgarde0001]');
+      await m.click('#log .card [data-act=more]');
       await m.click('#log .card [data-act=edit]');
       await m.fill('#log .card [data-f=body]', 'Écrit dans le chat.');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, 'dans le chat');
       await vis(m, '#log .card [data-f=body]');
       assert.strictEqual(await value(m, '#log .card [data-f=body]'), 'Écrit dans le chat.');
@@ -457,8 +479,7 @@ function fakes() {
     async 'trop vieux : effacé, jamais rendu'(m) {
       await m.click('#plus'); await m.fill('#addInput', 'Une vieille idée');
       await out(m);
-      await m.click('#addBox [data-go]');
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#addBox [data-go]'));
       await m.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)); v.at -= 6.1 * 3600e3; localStorage.setItem(k, JSON.stringify(v)); }, KEY);
       await m.reload();
       assert.strictEqual(await kept(m), null, 'la page de connexion efface déjà un brouillon trop vieux');
@@ -498,8 +519,7 @@ function fakes() {
       await m.waitForFunction(() => document.getElementById('hubLine').textContent === 'Camille');
       await m.click('#plus'); await m.fill('#addInput', 'Le secret de Camille');
       await out(m);
-      await m.click('#addBox [data-go]');
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#addBox [data-go]'));
       me = 'Sacha';
       await again(m, 'secret de Camille');
       await m.waitForTimeout(500);

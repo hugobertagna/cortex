@@ -57,7 +57,7 @@ Règle : **le serveur fait tout ce qu'il peut faire seul ; le PC ne fait que ce 
    - Envisagé : la page Google dans le navigateur du serveur (rien à créer, mais pénible) ; un lien direct vers le
      serveur ; un code à taper.
    - Retenu : **Google par lien direct** (un identifiant Google « Application Web » dont l'adresse de retour est
-     `https://vm-app.tail53f795.ts.net/…` ; la page Google s'ouvre dans le navigateur du téléphone, avec son
+     `https://<nom-de-la-vm>.<ton-tailnet>.ts.net/…` ; la page Google s'ouvre dans le navigateur du téléphone, avec son
      gestionnaire de mots de passe) et **Microsoft par code** (« code d'appareil » sur microsoft.com/devicelogin).
      Google refuse le code pour Gmail.
 2. **Documents.**

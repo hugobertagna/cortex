@@ -26,6 +26,8 @@ async function loadWeekly(week) {
   weeklyState.armed = false;
   $('#weeklyPreview').innerHTML = '<p class="dash-empty">Chargement…</p>';
   $('#weeklyCard').hidden = true;
+  $('#weeklyMoney').hidden = true;
+  weeklyMoney(week);
   let r;
   try {
     r = await api('/api/weekly/card', { method: 'POST', body: { week } });
@@ -105,22 +107,9 @@ $('#weeklySave').addEventListener('click', async (e) => {
 $('#weeklyCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#weeklyText').value); toast('Copié'); } catch (err) { toastError(err); }
 });
-// the assistant: the week and the counts of the review (the user's own figures), never an event's title; it reads
-// the details with weekly_review, where those titles are marked as data
-function weeklyPrompt(r) {
-  const n = (k, one, many) => (k ? `${k} ${k > 1 ? many : one}` : '');
-  const sum = [
-    n(r.done.tasks.length, 'tâche cochée', 'tâches cochées'), n(r.done.homework.length, 'devoir fait', 'devoirs faits'),
-    n(r.open.late.length, 'tâche en retard', 'tâches en retard'), n(r.open.nextWeek.length, 'chose prévue la semaine suivante', 'choses prévues la semaine suivante'),
-    n(r.next.exams.length, 'contrôle la semaine suivante', 'contrôles la semaine suivante'), n(r.flashcards.dueNow, 'fiche à revoir', 'fiches à revoir'),
-  ].filter(Boolean).join(', ');
-  return `Fais le point sur ma ${r.week.label} : lis-la avec weekly_review (week « ${r.week.start} »)${sum ? ` ; en bref : ${sum}` : ''}. `
-    + 'Écris-moi un court commentaire encourageant (trois ou quatre phrases, vraies, sans en rajouter), puis au plus trois priorités pour la semaine suivante, tirées du bilan. '
-    + `Propose le tout sur une carte « Note » nommée « ${r.title} », dans le dossier ${r.folder} : le bilan, puis ton commentaire et les priorités. C'est moi qui l'enregistrerai.`;
-}
 $('#weeklyAsk').addEventListener('click', () => {
   const r = weeklyState.review;
   if (!r) return;
   $('#weeklyModal').classList.add('hidden');
-  askAssistant(weeklyPrompt(r));
+  askAssistant(window.CortexWeekly.question(r));
 });

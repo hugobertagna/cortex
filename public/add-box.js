@@ -9,8 +9,9 @@
 //     « Photo du reçu » sur une dépense (value.photo = le fichier) ; connect() : « Brancher un agenda » ; openBig(texte) :
 //     « Ouvrir en grand » d'une note ; always : le panneau reste, même vide ; id : celui du champ ; label, placeholder ;
 //     cam(kind) : montre l'appareil photo et l'appelle (le téléphone) ; kind() et photo(fichier) disent le type et joignent
-//     une photo à la dépense ; now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context) ; busy() dit si un
-//     ajout est en cours ; back() ferme la puce ouverte, et dit s'il y en avait une.
+//     une photo à la dépense ; now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context), ou sa promesse : un rendez-vous envoyé avant elle l'attend ; busy() dit si un
+//     ajout est en cours ; on(jour) : le jour touché dans le calendrier, pris tant que la phrase n'en dit pas un autre ; usual(type) : le type proposé là d'où la case s'ouvre (« Dépense » depuis Argent), tant que rien
+//     n'est tapé et que l'utilisateur n'en a pas choisi un autre ; back() ferme la puce ouverte, et dit s'il y en avait une.
 //     submit rend une promesse : tenue, la case se vide (sauf si elle vaut false) ; rejetée, la phrase reste et l'avis dit
 //     pourquoi (e.maybe : les dépenses qui ressemblent, « Ajouter quand même » les envoie dans value.anyway).
 // Tout ce qui vient de l'utilisateur passe par esc.
@@ -25,6 +26,7 @@
   const KINDS = [['task', 'Tâche', 'check'], ['devoir', 'Devoir', 'book'], ['event', 'Rendez-vous', 'cal'], ['spend', 'Dépense', 'coin'], ['note', 'Note', 'note'], ['link', 'Lien à lire', 'link']];
   const VERB = { task: 'Ajouter la tâche', devoir: 'Ajouter le devoir', event: "Mettre à l'agenda", spend: 'Envoyer à Mes Dépenses', note: 'Noter', link: 'Garder la page' };
   const DOING = { task: 'Ajout…', devoir: 'Ajout…', event: 'Ajout à l\'agenda…', spend: 'Envoi…', note: 'Ajout…', link: 'Lecture de la page…' };
+  const WAIT_MS = 5000; // un rendez-vous attend la lecture des agendas, pas plus
   const NONE = { subjects: [], projects: [], calendars: [], calendar: null, canEvent: null, canSpend: false, categories: [] };
   let boxes = 0;
 
@@ -32,10 +34,15 @@
     const { submit, mic = null, cam = null, photo = false, connect = null, openBig = null, always = false, now = () => new Date() } = opts;
     const id = opts.id || `cadd${++boxes}`;
     let ctx = NONE;
-    let forced = opts.kind || null; // chosen by the user: kept until the add
+    let usual = opts.kind || null; // the kind of the screen it is opened from
+    let next = usual; // the one to take once the box is empty
+    let forced = usual; // chosen by the user: kept until the add
     let fix = {}; // what the user corrected: the sentence no longer changes it
+    let given = null; // the day it was opened on: the one taken while the sentence names none
     let edit = null; // the fact being corrected
+    let wrote = null; // { words, at }: its day and its hour, and when they were written: « demain » typed before midnight stays that day
     let busy = false;
+    let coming = null; // ce que la case doit savoir, en cours de lecture
     let notice = null; // { text, acts: [{ label, run }] }
     let seenMarks = new Set();
 
@@ -55,13 +62,18 @@
     const go = $('[data-go]');
 
     // ---------- what is on screen ----------
+    const understood = (t, kind) => A.understand(input.value, t, { subjects: ctx.subjects, categories: ctx.categories, canSpend: ctx.canSpend, kind, day: given });
+    const whenWords = () => understood(now(), forced).marks.filter((m) => m.what === 'date' || m.what === 'time').map((m) => input.value.slice(m.from, m.to)).join(' ');
+    // the words of its day changed: read from now on; another word of the sentence is not another day
+    function dated() { const words = whenWords(); if (words !== (wrote?.words || '')) wrote = words ? { words, at: now() } : null; }
     const has = (k) => Object.prototype.hasOwnProperty.call(fix, k);
     function read() {
       // « Dentiste demain », then an hour given in its fact: it becomes an appointment
       let kind = forced || (has('time') && fix.time ? 'event' : null);
       if (kind === 'spend' && !ctx.canSpend) kind = null;
-      const u = A.understand(input.value, now(), { subjects: ctx.subjects, categories: ctx.categories, canSpend: ctx.canSpend, kind });
+      const u = understood(wrote ? new Date(wrote.at) : now(), kind);
       const v = { ...u, raw: input.value, project: null, place: '', calendar: ctx.calendar, keep: true, shared: false, myShare: null, sharedWith: '', photo: null, ...fix };
+      if (given && !v.date && !has('date')) v.date = given;
       if (v.kind === 'event' && !v.date && v.time) v.date = T.ymd(now());
       return v;
     }
@@ -248,11 +260,22 @@
       setKind('task');
       input.focus();
     }
+    function hold(on) {
+      busy = on;
+      input.readOnly = on; // what is typed meanwhile would go with the sentence
+      if (on) input.setAttribute('aria-busy', 'true'); else input.removeAttribute('aria-busy');
+    }
     async function send(extra = {}) {
       if (busy) return;
       edit = null;
-      const v = { ...read(), ...extra };
+      let v = { ...read(), ...extra };
       const { kind } = v;
+      if (kind === 'event' && ctx.canEvent === null && !v.calendar && coming) { // les agendas arrivent : elle les attend, sans rien redemander
+        hold(true); notice = null; render();
+        await Promise.race([coming, new Promise((r) => { setTimeout(r, WAIT_MS); })]);
+        hold(false); render();
+        v = { ...read(), ...extra };
+      }
       if (kind === 'event' && ctx.canEvent === false) return;
       if (kind === 'event' && ctx.canEvent === null && !v.calendar) { notice = { text: 'Cortex ne répond pas encore : tes agendas ne sont pas lus. Réessaie, ou garde ta phrase en tâche.', acts: [{ label: 'En faire une tâche', run: asTask }] }; render(); return; }
       const lack = A.missing(kind, v);
@@ -263,15 +286,11 @@
         if (name === 'text') input.focus(); else openFact(name);
         return;
       }
-      busy = true; notice = null;
-      input.readOnly = true; // what is typed meanwhile would go with the sentence
-      input.setAttribute('aria-busy', 'true');
+      hold(true); notice = null;
       render();
       let out; let err = null;
       try { out = await submit(kind, v); } catch (e) { err = e; }
-      busy = false;
-      input.readOnly = false;
-      input.removeAttribute('aria-busy');
+      hold(false);
       if (err) {
         const acts = [];
         if (kind === 'event') acts.push({ label: 'En faire une tâche', run: asTask });
@@ -290,14 +309,22 @@
       render();
       input.focus();
     }
+    // a sentence already there keeps its kind; an empty box takes the one of its screen, unless the user chose another
+    function settle() {
+      if (input.value.trim() || usual === next) return;
+      if (forced === usual) forced = next;
+      usual = next;
+    }
     function clear() {
-      input.value = '';
-      forced = opts.kind || null; fix = {}; edit = null; notice = null;
+      input.value = ''; wrote = null; given = null;
+      usual = next;
+      forced = usual; fix = {}; edit = null; notice = null;
       render();
     }
 
     input.addEventListener('input', () => {
-      if (!input.value.trim()) fix = {}; // started again
+      if (!input.value.trim()) { fix = {}; settle(); } // started again
+      dated();
       edit = null; notice = null;
       render();
     });
@@ -344,13 +371,18 @@
     render();
     return {
       focus: () => input.focus(),
-      set(text, kind) { input.value = String(text ?? ''); fix = {}; edit = null; notice = null; forced = kind || opts.kind || null; render(); },
+      set(text, kind) { if (String(text ?? '') !== input.value) wrote = null; input.value = String(text ?? ''); fix = {}; edit = null; notice = null; usual = next; forced = kind || usual; dated(); render(); },
       clear, fail,
+      on(day) { given = day || null; render(); },
+      usual(kind) { next = kind || opts.kind || null; settle(); render(); },
       // ce qui est tapé, à garder puis à rendre (le téléphone, session finie) ; une photo ne l'est pas, c'est dit
-      save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic) } : null; },
-      restore(v) { input.value = v.text; forced = v.kind; fix = { ...v.fix }; edit = null; notice = null; render(); },
-      refresh: () => render(), // « demain » read again at the hour it is
-      context(c) { ctx = { ...NONE, ...c }; render(); },
+      save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic), wrote: wrote && { ...wrote, at: +wrote.at } } : null; },
+      restore(v) { input.value = v.text; forced = v.kind; fix = { ...v.fix }; edit = null; notice = null; wrote = v.wrote || null; dated(); render(); },
+      refresh: () => render(), // « Demain » becomes « Aujourd'hui » once the night has passed: the same day, named as it is now
+      context(c) {
+        if (typeof c?.then !== 'function') { if (c) { ctx = { ...NONE, ...c }; render(); } return; }
+        const mine = coming = c.then((x) => x, () => null).then((x) => { if (coming === mine) coming = null; if (x) { ctx = { ...NONE, ...x }; render(); } });
+      },
       kind: () => read().kind,
       photo(file) { fix.photo = file; notice = null; render(); },
       busy: () => busy,

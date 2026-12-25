@@ -1,6 +1,6 @@
 {
   "name": "cortex",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Cortex: local Markdown second brain with a 3D knowledge graph, PDFs, integrated terminal and a Claude assistant that reads your notes (MCP).",
   "engines": {
     "node": ">=20"
@@ -82,14 +82,8 @@
       "mcp.js",
       "lib/**",
       "public/**",
-      "vault/**",
-      "!vault/_brain/**",
-      "!vault/.trash/**",
-      "!vault/_assets/**",
+      "depart/**",
       "package.json",
-      "!vault/Hubs/**",
-      "!vault/Thèmes/**",
-      "!vault/.cortex.json",
       "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**",
@@ -100,7 +94,10 @@
     "asarUnpack": [
       "mcp.js",
       "lib/**",
+      "public/*.js",
       "node_modules/@lydell/**",
+      "node_modules/@napi-rs/**",
+      "node_modules/ical.js/**",
       "node_modules/pdfjs-dist/**",
       "node_modules/@huggingface/**",
       "node_modules/onnxruntime-node/**",

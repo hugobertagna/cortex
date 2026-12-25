@@ -7,7 +7,7 @@ function mGroups(el, { id = null } = {}) {
   if (!known) {
     el.classList.add('gp-phone');
     const v = window.CortexGroups.mount(el, {
-      get: (u) => getJson(u, { headers: { 'X-Cortex': '1' } }), post, toast: (t) => toast(t, 4000), say: (e) => said(e).message,
+      get: (u) => getJson(u, { headers: { 'X-Cortex': '1' } }), post, toast: (t) => toast(t, 4000), say: (e) => said(e).message, unlock: () => bankOpen(),
       moved: (view) => { if (view === 'list') dropLayer('groups'); else openLayer('groups', leave); },
     });
     const leave = () => { dropLayer('groups'); v.back(); };
@@ -17,5 +17,6 @@ function mGroups(el, { id = null } = {}) {
   return known && !id ? view.again() : view.open(id);
 }
 function groupsChanged({ type }) {
+  if (['groups', 'spending', 'tricount', 'bank'].includes(type)) moneyLinked.load();
   if (['groups', 'spending', 'tricount', 'bank', 'bank-cards'].includes(type)) for (const [el, v] of groupPhones) if (el.getClientRects().length) v.changed();
 }

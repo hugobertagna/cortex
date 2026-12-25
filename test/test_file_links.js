@@ -36,6 +36,7 @@ const [repo, scratch] = require('./env').args; // env: fetch() porte le secret l
     console.log('file links: OK' + (linked ? '' : ' (lien symbolique impossible ici : sauté)'));
   } finally {
     await srv.close?.();
-    process.exit(process.exitCode || 0);
   }
-})().catch((e) => { console.error(e); process.exit(1); });
+  // no exit inside the finally: a failed check ended with code 0 there. Left to end by itself (an exit while a
+  // socket is closing aborts Node on Windows), forced only if something still holds it
+})().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

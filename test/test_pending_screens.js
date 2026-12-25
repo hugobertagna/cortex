@@ -29,6 +29,8 @@ const S = require(repo + '/lib/spending');
   });
   assert.deepStrictEqual(all.map((x) => x.key.slice(0, 2) + x.group), ['a:mail', 'a:mail', 'a:agenda', 'a:agenda', 'f:agenda', 'f:agenda', 'a:note', 'p:profile', 'p:profile'], 'une réservation reste dans sa conversation');
   for (const it of all) assert.ok(!/<img/.test(Pending.cardHtml(it, { chat: true })), it.key);
+  const once = Pending.items({ actions: [{ id: '11', type: 'event', title: 'Yoga', start: '2026-12-29T07:00:00Z', targets: [], once: 'Une seule fois : ' + X }, { id: '12', type: 'task', text: 'Bac jaune', due: '2026-12-29', once: 'Une seule fois : ' + X }] });
+  for (const it of once) { const h = Pending.cardHtml(it, { chat: true }); assert.ok(/Une seule fois/.test(h) && !/<img/.test(h), `${it.key} : la carte dit « une seule fois »`); }
   const f = (d, status) => View.failure(Object.assign(new Error('x'), { status, data: d }), 'Mes Dépenses ne répond pas : réessaie dans un moment');
   assert.match(f({}, 502), /^Pas envoyée\. Mes Dépenses ne répond pas\. Rien n'est perdu/);
   for (const t of [f({ unsure: true }, 502), f({}, 0)]) assert.ok(!/Pas envoyée/.test(t), t);
@@ -51,7 +53,8 @@ const S = require(repo + '/lib/spending');
 // ---------- à l'écran ----------
 const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const at = (n, h) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(h, 30, 0, 0); return d.toISOString(); };
-const base = { categories: [{ name: 'Loisirs', budget: 80 }, { name: 'Autre' }], events: [], spent: { [day(0).slice(0, 7)]: { Loisirs: 62.4 } } };
+// the cards are up to two days old: on the 1st and 2nd of a month, their budget is last month's
+const base = { categories: [{ name: 'Loisirs', budget: 80 }, { name: 'Autre' }], events: [], spent: Object.fromEntries([0, -1, -2].map((n) => [day(n).slice(0, 7), { Loisirs: 62.4 }])) };
 const card = (key, merchant, amount, n, o = {}) => ({ key, ref: key, mails: ['Mail/' + key], merchant, desc: merchant, amount, date: day(n), category: 'Loisirs', subject: 'Commande', note: '', maybe: [], ...o });
 const like = (id, amount) => ({ id, desc: 'Achat ' + id, amount, date: day(-1), category: 'Loisirs', myShare: null, why: ['même montant'] });
 const DATA = {
@@ -87,7 +90,7 @@ async function fake(page) {
     log.push([p, b]);
     const bad = f.fail?.(p);
     if (bad) return r.fulfill({ status: bad[0], json: bad[1] });
-    if (/unignore/.test(p)) gone.delete(b.key); else if (!/spending\/read/.test(p)) gone.add(b.key || b.id);
+    if (/unignore|unsame/.test(p)) gone.delete(b.key); else if (!/spending\/read/.test(p)) gone.add(b.key || b.id);
     return r.fulfill({ json: /spending\/read/.test(p) ? { amount: 118.4 } : /actions\/send/.test(p) ? { ok: true, to: b.to } : /tidy/.test(p) ? { done: b.only.length } : /actions\/note/.test(p) ? { id: 'Fiche' } : /mail-actions\/accept/.test(p) ? { ok: true, done: { id: 'd', label: 'Réunion ajoutée', undo: true } } : /profile\/accept/.test(p) ? { added: true, section: 'Loisirs' } : { ok: true } });
   });
   return f;
@@ -176,6 +179,12 @@ async function onScreen() {
       await page.click(SP + '[data-sp-same="y"]');
       await said(SP, /rien n'est parti/);
       assert.deepStrictEqual(last(), ['/api/spending/same', { key: 'l', remoteId: 'y' }]);
+      // « Annuler » tout de suite : la carte revient, et elle se répond de nouveau
+      await page.click(SP + '[data-undo]:visible');
+      await wait(async () => (await page.locator(SP + '[data-sp-same="y"]').count()) === 1, 'la carte est revenue');
+      assert.deepStrictEqual(last(), ['/api/spending/unsame', { key: 'l' }]);
+      await page.click(SP + '[data-sp-same="y"]');
+      await said(SP, /rien n'est parti/);
 
       // les pannes : rien parti, on ne sait pas, déjà traitée ailleurs
       await go('m:f');
@@ -216,6 +225,7 @@ async function onScreen() {
       if (phone) await page.click('[data-pend]');
       await go('a:m1');
       if (await main.isDisabled()) await page.check(PV + '[name=known]');
+      await page.click(PV + '[data-pv="more"]');
       await page.click(PV + '[data-pv="edit"]');
       await page.fill(PV + '[name=body]', 'Changé');
       await main.click();
@@ -230,6 +240,7 @@ async function onScreen() {
       await said(PV, /Archiver : 1 mail/);
       assert.deepStrictEqual(last(), ['/api/actions/tidy', { id: 't1', only: ['2'] }]);
       await go('a:e1');
+      await page.click(PV + '[data-pv="more"]');
       await page.click(PV + '[data-acct="g2"]');
       await said(PV, /Coiffeur.*dans ton agenda/);
       assert.deepStrictEqual(last(), ['/api/actions/event', { id: 'e1', accountId: 'g2' }]);
@@ -246,6 +257,7 @@ async function onScreen() {
       await page.click(PV + '[data-undo]');
       await wait(() => last()[0] === '/api/mail-actions/undo', 'annulé');
       await go('a:n1');
+      await page.click(PV + '[data-pv="more"]');
       await page.click(PV + '[data-pv="edit"]');
       await page.fill(PV + '[name=title]', 'Autre');
       await main.click();
@@ -278,7 +290,11 @@ async function onScreen() {
         await page.click('#spList .sorts-ign summary');
         await page.click('#spList [data-sp-back="z"]');
         await wait(() => last()[0] === '/api/spending/unignore' && last()[1].key === 'z', 'remise');
-        await page.focus('#spTabSend');
+        // les onglets de la liste sont derrière « Plus » ; demandés, ils restent, et les flèches passent de l'un à l'autre
+        await page.click('#acPlus');
+        await page.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Récurrentes' }).click();
+        await page.keyboard.press('ArrowLeft');
+        assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'spTabSend');
         await page.keyboard.press('ArrowRight');
         assert.deepStrictEqual([await page.evaluate(() => document.activeElement.id), await seen('#spAgain')], ['spTabAgain', true]);
       }

@@ -62,6 +62,7 @@ const ops = () => [
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, bank });
   const at = `http://localhost:${srv.port}`;
   const G = srv.groups;
+  G.tricountCards.setPart('now'); // sa part tout de suite ; « quand je rembourse », d'office, est vérifié plus bas
   let lists = [];
   const reread = [];
   Object.assign(G.tricount, { status: () => ({ lists: lists.map(({ entries, ...l }) => ({ ...l, count: entries.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => 0, refresh: async (id) => { reread.push(id); return {}; }, choose: (id, me) => { lists.find((l) => l.id === id).me = me; return {}; } });
@@ -69,7 +70,7 @@ const ops = () => [
     lists = world();
     Object.assign(bank, { state: 'ok', list: ops(), fail: null });
     Object.assign(app.db, { expenses: [], refs: {}, fail: null });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     G.tricountCards.marks && Object.keys(G.tricountCards.marks).forEach((k) => delete G.tricountCards.marks[k]);
     Object.assign(G, { state: { v: 1, groups: [], dismissed: {}, ties: { yes: {}, no: {} } }, tieBefore: null, before: null, soon: null });
@@ -140,9 +141,16 @@ const ops = () => [
       await press('Relire');
       await page.waitForTimeout(300);
     }
+    // d'office, elle attend son virement : dite, sans rien à ajouter
+    G.tricountCards.setPart('back');
+    await press('Relire');
+    await page.waitForFunction(() => !document.querySelector('#gpHost .gp-go'));
+    assert.match(await text(), /30(?:,00)?\s€, comptera quand tu les rembourseras/);
+    G.tricountCards.setPart('now');
     reread.length = 0;
     app.db.expenses = [];
     await press('Groupes');
+    await $('.gp-list').waitFor(); // la liste n'est pas encore dessinée juste après le clic
     assert.match(await text(), /1 groupe/);
 
     // ---- nouveau groupe : une question à la fois
@@ -166,6 +174,11 @@ const ops = () => [
     await fits('personnes');
     await press('Suivant');
     await page.keyboard.type('1500');
+    await $('[name="label"]').fill('');
+    await $('[name="total"]').fill('1500');
+    await page.keyboard.press('Enter');
+    assert.match(await text(), /Dis ce que c'est/, 'un achat a son nom, pas celui du groupe');
+    await $('[name="label"]').fill('Le voilier');
     // l'achat peut n'être dans aucun Tricount : son paiement se choisit sur le compte, et se retire
     assert.match(await text(), /PORT DE BRETAGNE|Port de Bretagne/i);
     assert(!/Cafe/i.test(await text()), 'pas les petits achats');
@@ -192,7 +205,18 @@ const ops = () => [
     // ---- l'acompte, plus vieux que la banque : noté à la main, avec le mois seulement
     await press('Noter un paiement', 'summary');
     const pay = $('form[data-form="pay"]');
+    // une relecture déjà partie quand il commence à taper : sa réponse n'efface rien non plus
+    let free; const go = new Promise((r) => { free = r; });
+    let asked = 0;
+    await page.route('**/api/groups/one?*', async (r) => { asked++; const out = await r.fetch(); await go; await r.fulfill({ response: out }); });
+    await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
+    for (let i = 0; i < 100 && !asked; i++) await page.waitForTimeout(30);
+    assert.strictEqual(asked, 1, 'la relecture est partie');
     await pay.locator('[name="amount"]').fill('600');
+    const answered = page.waitForResponse((r) => r.url().includes('/api/groups/one'));
+    free();
+    await answered;
+    await page.unroute('**/api/groups/one?*');
     // un changement venu d'ailleurs n'efface pas ce qui est tapé
     await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
     await page.waitForTimeout(500);
@@ -204,13 +228,13 @@ const ops = () => [
     await pay.locator('[type="submit"]').click();
     await page.waitForFunction(() => /Acompte, /.test(document.getElementById('gpHost').innerText));
     t = await text();
-    assert.match(t, /900 € payés[\s\S]*C'est pour « Voilier en Bretagne »/);
+    assert.match(t, /900 € payés[\s\S]*C'est pour « Le voilier »/);
     assert.match(t, /exactement ce qu'il restait à payer/);
     assert(await $('.gp-go').isDisabled(), 'pas d\'envoi avant la réponse');
     await $('.gp-ask .gp-yes').click();
     await $('.gp-ask').waitFor({ state: 'detached' });
     t = await text();
-    assert.match(t, /Acompte, Voilier en Bretagne\s*Noté par toi[\s\S]*Solde, Voilier en Bretagne\s*Sur ton compte/);
+    assert.match(t, /Acompte, Le voilier\s*Noté par toi[\s\S]*Solde, Le voilier\s*Sur ton compte/);
     assert.strictEqual(await page.evaluate(() => Math.max(...[...document.querySelectorAll('#gpHost .gp-tile')].map((x) => getComputedStyle(x).gridTemplateColumns.split(' ').length))), 1, 'une colonne par tuile');
     await shot('5-groupe');
     await fits('groupe réglé');
@@ -249,9 +273,46 @@ const ops = () => [
     await fits('noter un remboursement');
     await dov.locator('[type="submit"]').click();
     await page.waitForFunction(() => /100,50\s€ rendus/.test(document.getElementById('gpHost').innerText));
-    await dov.locator('.gp-x').click();
-    assert.match(await dov.innerText(), /Retirer \?/);
-    await dov.locator('.gp-x').click();
+    // relu entre les deux clics : le bouton attend toujours sa confirmation, et la relecture se fait juste après
+    let reads = 0;
+    const count = (r) => { if (/\/api\/groups\/one\?/.test(r.url())) reads++; };
+    const x = dov.locator('.gp-x');
+    const armed = async () => {
+      await page.waitForTimeout(700); // la relecture qui suit l'ajout, ou le geste d'avant
+      await x.click();
+      assert.match(await dov.innerText(), /Retirer \?/);
+      reads = 0;
+      await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
+      await page.waitForTimeout(700);
+      assert.deepStrictEqual([await x.innerText(), reads], ['Retirer ?', 0], `${who} : la confirmation attend, rien n'est redessiné`);
+    };
+    const after = async (why) => { for (let i = 0; i < 40 && !reads; i++) await page.waitForTimeout(100); assert.ok(reads, `${who} : relu une fois la confirmation ${why}`); };
+    page.on('request', count);
+    await armed();
+    await x.evaluate((b) => b.blur());
+    await after('annulée');
+    assert.match(await text(), /100,50 € rendus/);
+    if (phone && theme === 'dark') { // six secondes sans réponse : une fois suffit
+      await armed();
+      await page.waitForFunction(() => !document.querySelector('.gp-armed'), null, { timeout: 9000 });
+      await after('expirée');
+    }
+    // une lecture déjà partie quand le geste échoue : refaite, pas perdue
+    await page.route('**/api/groups/one?*', async (r) => { await new Promise((ok) => { setTimeout(ok, 1500); }); await r.continue().catch(() => {}); }, { times: 1 });
+    await page.route('**/api/groups/drop', (r) => r.fulfill({ status: 500, json: { error: 'essai' } }), { times: 1 });
+    await page.waitForTimeout(700);
+    reads = 0;
+    await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
+    await after('lancée');
+    await x.click();
+    reads = 0;
+    await x.click();
+    await after('en échec');
+    assert.match(await text(), /100,50 € rendus/);
+    await armed();
+    await x.click();
+    await after('donnée');
+    page.off('request', count);
     await page.waitForFunction(() => !/100,50/.test(document.getElementById('gpHost').innerText));
     await press('Annuler');
     assert.match(await text(), /100,50 € rendus/);
@@ -286,7 +347,50 @@ const ops = () => [
     await fits('remboursé');
     await press('Annuler');
     assert.strictEqual(await rowOf('Dov').locator('.gp-ok-b').count(), 1);
+    // tout le groupe : ce que ça arrête est dit avant, rien ne change au premier clic
     await press('Tout le monde m\'a remboursé');
+    t = await text();
+    assert.match(t, /Régler tout le groupe \?[\s\S]*ne cherchera plus les remboursements[\s\S]*Tu pourras rouvrir[\s\S]*Un seul achat est remboursé[\s\S]*Le voilier/);
+    assert.match(t, /On te doit/);
+    await fits('régler le groupe');
+    await shot('11b-regler-le-groupe');
+    await press('Pas maintenant');
+    assert(!/Régler tout le groupe/.test(await text()));
+
+    await press('Modifier');
+    await $('.gp-er').last().locator('[name="parts"]').fill('1');
+    await press('Enregistrer');
+
+    // ---- un seul achat remboursé : le groupe reste ouvert, ce que je dois reste, et s'annule
+    await press('Tout le monde m\'a remboursé');
+    await press('Le voilier', '.gp-all-q .c-chip');
+    t = await text();
+    assert.match(t, /Le voilier\s*1 500 € en tout\. Ta part[\s\S]*La part de chacun\s*Ana\s*Ne te doit plus rien\s*250 €[\s\S]*Dov\s*250 €[\s\S]*Tout le monde m'a remboursé cet achat[\s\S]*le groupe reste ouvert/);
+    await fits('un achat');
+    await shot('18-un-achat');
+    await press('Tout le monde m\'a remboursé cet achat');
+    await $('.gp-top').waitFor();
+    t = await text();
+    assert.match(t, /Tu dois\s*12 €/, 'ce que je dois à Ana ne se compense pas');
+    assert(!/On te doit/.test(t) && !/Tout le monde t'a remboursé/.test(t));
+    assert.match(t, /Solde, Le voilier\s*Sur ton compte\. Remboursé/);
+    assert.match(t, /5 sur 5/);
+    assert.match(t, /Chloé\s*Virement reçu[\s\S]*Élise\s*Tu l'as dit/, 'un remboursement vu reste dit comme tel');
+    await shot('19-achat-rembourse');
+    await fits('achat remboursé');
+    await press('Solde, Le voilier');
+    assert.match(await text(), /Remboursé par tous[\s\S]*Tu l'as dit le/);
+    await $('.gp-owed li').filter({ hasText: 'Dov' }).getByRole('button').click();
+    await $('.gp-top').waitFor();
+    assert.match(await text(), /4 sur 5/, 'tous sauf Dov');
+    await press('Annuler');
+    assert.match(await text(), /5 sur 5/);
+
+    await press('Solde, Le voilier');
+    await press('Ce n\'est pas réglé');
+    await $('.gp-top').waitFor();
+    await press('Tout le monde m\'a remboursé');
+    await press('Oui, tout est réglé');
     t = await text();
     assert.match(t, /Tout le monde t'a remboursé\s*Tu l'as dit le/);
     assert(!/On te doit/.test(t) && !(await $('.gp-ask').count()), 'plus une question');
@@ -295,6 +399,7 @@ const ops = () => [
     await press('Voir le détail', 'summary');
     await fits('réglé, détail');
     await press('Groupes');
+    await $('.gp-list').waitFor(); // la liste n'est pas encore dessinée juste après le clic
     assert.match(await text(), /Réglés ou rangés \(1\)/);
     assert(!(await $('.gp-row').filter({ hasText: 'Voilier' }).isVisible()), 'replié');
     await shot('13-liste-reglee');
@@ -309,13 +414,39 @@ const ops = () => [
     await press('Choisir sur mon compte');
     await $('[name="find"]').fill('caf');
     await page.waitForFunction(() => /cafe/i.test(document.querySelector('#gpHost .gp-debits').innerText));
-    await $('[name="cost"]').selectOption('');
-    await $('[name="label"]').fill('Le café');
+    assert.strictEqual(await $('[name="cost"]').inputValue(), '', 'tout est payé : un nouvel achat');
     await shot('14-mon-compte');
     await fits('mon compte');
+    // son nom et son prix, demandés tout de suite ; le nom de la banque est proposé, rien n'est gardé avant
     await $('.gp-debit').click();
+    await $('form[data-form="take"]').waitFor();
+    assert.match(await text(), /C'est quoi \?\s*4 €[\s\S]*Prix en tout, si tu n'as pas tout payé/);
+    assert.strictEqual(await $('[name="label"]').inputValue(), 'Cafe');
+    assert.strictEqual((await G.list()).groups.find((g) => g.name === 'Voilier en Bretagne').total, 152400, 'rien de gardé');
+    await fits('c\'est quoi');
+    if (phone) await page.goBack(); else await press('Un autre paiement');
+    await $('.gp-debit').first().click();
+    await $('[name="label"]').fill('');
+    await $('[type="submit"]').click();
+    await page.waitForFunction(() => /Dis ce que c'est/.test(document.querySelector('#gpHost .gp-err').textContent));
+    await $('[name="label"]').fill('Le café');
+    await $('[name="total"]').fill('8');
+    await shot('20-c-est-quoi');
+    await $('[type="submit"]').click();
     await $('.gp-top').waitFor();
-    assert.match(await text(), /Le café\s*Sur ton compte/);
+    assert.match(await text(), /Acompte, Le café\s*Sur ton compte/);
+    // corrigé depuis sa ligne, sans « Modifier »
+    await press('Acompte, Le café');
+    await $('form[data-form="cost"] [name="label"]').fill('Cafés du port');
+    await $('form[data-form="cost"] [name="total"]').fill('');
+    await fits('corriger');
+    await $('form[data-form="cost"] [type="submit"]').click();
+    await $('.gp-top').waitFor();
+    assert.match(await text(), /Cafés du port\s*Sur ton compte/);
+    await press('Modifier');
+    assert.strictEqual(await $('[data-form="save"] [name="label"]').count(), 0);
+    assert.match(await text(), /Nom du groupe/);
+    await press('Voilier en Bretagne');
     // le cadre redonne l'élément : la page reste
     await page.evaluate((p) => (p ? mGroups : openGroups)(document.getElementById('gpHost')), phone);
     assert.strictEqual(await $('.gp-top').count(), 1);
@@ -334,7 +465,7 @@ const ops = () => [
     // ---- banque verrouillée : dit, et rien ne part
     bank.state = 'locked';
     await page.evaluate(() => window.groupsChanged({ type: 'bank' }));
-    await page.waitForFunction(() => /banque est verrouillée/.test(document.getElementById('gpHost').innerText));
+    await page.waitForFunction(() => /Ta banque attend ton mot de passe Cortex/.test(document.getElementById('gpHost').innerText) && document.querySelector('#gpHost [data-gp="unlock"]'));
     bank.state = 'ok';
 
     // ---- ranger, ressortir ; supprimer se confirme et s'annule
@@ -352,6 +483,7 @@ const ops = () => [
     await press('Annuler');
     assert.match(await text(), /Voilier en Bretagne\s/);
     await press('Groupes');
+    await $('.gp-list').waitFor(); // la liste n'est pas encore dessinée juste après le clic
     assert.match(await text(), /2 groupes/);
     await shot('0-liste');
     await fits('liste');

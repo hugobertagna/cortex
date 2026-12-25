@@ -17,7 +17,7 @@
   const LEAK = '<p class="bank-small">Un ancien mot de passe a pu être vu ? « Retirer », puis relie : l\'accord d\'avant ne vaut plus rien.</p>';
 
   // lib/bank-box.js _check : dit avant de relier
-  const SHARE = '<p class="bank-small" data-bank-share>Une fois reliée, Cortex envoie le texte, le montant et la date de tes opérations à ton appli Mes Dépenses, si elle est branchée, pour savoir lesquelles y sont déjà. Rien n\'y est ajouté sans ton clic.</p>';
+  const SHARE = '<p class="bank-small" data-bank-share>Une fois reliée, Cortex envoie le texte, le montant et la date de tes opérations à ton appli Mes Dépenses, si elle est branchée, pour savoir lesquelles y sont déjà. Rien n\'y est ajouté sans que tu le demandes.</p>';
 
   // st : la réponse de /api/bank ; ui : { error, link: { url, expiresAt }, cert, askOld }
   function html(st, ui = {}) {
@@ -42,7 +42,7 @@
     const over = st.state === 'expired';
     const end = !st.until ? '' : over ? `L'accord est fini depuis le ${day(st.until)}. Cortex ne lit plus.` : `Reliée jusqu'au ${day(st.until)}.`;
     return `${head}<p class="bank-line${over ? ' bank-bad' : ''}">${end}${st.state === 'renew' ? ' <b>Renouvelle l\'accord avant cette date.</b>' : ''}</p>
-      <p class="bank-line">${st.lastRead ? `Dernière lecture : ${esc(when(st.lastRead))} · ${plural(Number(st.count) || 0, 'opération gardée', 'opérations gardées')}.` : 'Pas encore lue.'}${over ? '' : ' Cortex lit une fois par jour, tout seul.'}</p>
+      <p class="bank-line">${st.lastRead ? `Dernière lecture : ${esc(when(st.lastRead))} · ${plural(Number(st.count) || 0, 'opération gardée', 'opérations gardées')}.` : 'Pas encore lue.'}${over ? '' : ' Cortex lit tout seul matin, midi et soir.'}</p>
       ${st.error ? `<p class="bank-line bank-bad">Dernier essai raté : ${esc(st.error.message)}</p>` : ''}
       ${changed}
       ${st.state === 'ok' ? '' : linkPart(st, ui, over ? 'Relier' : 'Renouveler')}
