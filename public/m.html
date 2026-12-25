@@ -76,7 +76,7 @@
     <div id="nbox"></div>
     <button type="button" id="ntoday" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span class="grow">Journal du jour</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
     <button type="button" id="nnew" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="grow">Nouvelle note</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
-    <button type="button" id="nfolders" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg><span class="grow">Dossiers</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+    <div class="nways"><button type="button" id="nfolders"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>Dossiers</button><button type="button" id="nprojects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5 9.5 17.5 19.5 7"/></svg>Projets</button><button type="button" id="nreads"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.6L7 20z"/></svg>À lire</button></div>
     <div id="nkept"></div>
     <h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2>
     <div id="nlist" class="nlist"></div>
@@ -89,7 +89,7 @@
     <div id="nfound"></div>
     <p id="nsay" class="c-sr" role="status"></p>
   </div>
-  <!-- un dossier, un niveau à la fois (public/m/note-folders.js) -->
+  <!-- un dossier, un niveau à la fois ; les projets ; les pages à lire (public/m/note-folders.js) -->
   <div id="ndir" role="region" aria-labelledby="ndirName" hidden>
     <div class="nbar"><button type="button" class="icon" id="ndirBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><div class="nwho"><h2 id="ndirName" tabindex="-1"></h2></div></div>
     <div id="ndirList" class="nlist"></div>
