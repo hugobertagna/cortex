@@ -57,6 +57,7 @@ const SW_COMMANDS = [
   { label: 'Journal du jour', words: ['journal', 'jour', 'aujourdhui'], icon: 'pen', go: true, run: () => openDaily() },
   { label: 'Calendrier du journal', words: ['calendrier', 'journal', 'mois'], icon: 'cal', run: () => goScreen('notes', { view: 'journal' }) },
   { label: 'Terminal', words: ['terminal', 'console'], icon: 'term', go: () => extraOn('term'), when: () => state.terminal, run: () => useExtra('term', () => toggleTerminal(true)) },
+  { label: 'Argent', words: ['argent', 'depenses', 'budget', 'banque', 'groupes', 'remboursement'], icon: 'coin', go: () => moneyThere(), run: () => (moneyThere() ? goScreen('spend') : openPrefs('money')) }, // rien de branché : ce qui se branche
   { label: 'Corbeille', words: ['corbeille', 'supprimees', 'poubelle'], icon: 'trash', go: true, run: () => openTrash() },
   { label: 'Réglages', words: ['reglages', 'parametres'], icon: 'gear', run: () => openPrefs() },
   { label: 'Apparence', words: ['reglages', 'apparence', 'theme', 'clair', 'sombre'], icon: 'sun', run: () => openPrefs('look') },
@@ -70,6 +71,7 @@ const SW_COMMANDS = [
   { label: 'Santé de Cortex', words: ['sante', 'cortex', 'panne', 'reparer'], icon: 'heart', run: () => openHealth() },
   { label: 'Aide et raccourcis', words: ['aide', 'raccourcis', 'clavier'], icon: 'help', run: () => toggleHelp(true) },
 ];
+const moneyThere = () => !$('#actSpend').classList.contains('hidden');
 const swShown = (c) => !c.when || c.when();
 const SW_SMALL = new Set(['de', 'du', 'des', 'le', 'la', 'les', 'un', 'une', 'en', 'mon', 'ma', 'mes', 'avec']); // le nom entier d'une commande la trouve aussi
 const swCommands = (q) => {

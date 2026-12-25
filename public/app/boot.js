@@ -204,7 +204,7 @@ async function diskChanged(ids) {
   api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
-  const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
+  const rub = { '#comptes': 'mail', '#argent': 'money', '#sante': 'health' }[location.hash];
   if (rub) history.replaceState(null, '', location.pathname);
   route({ first: true }).then(() => {
     if (rub) openPrefs(rub);

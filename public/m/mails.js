@@ -38,7 +38,7 @@ async function mailPost(url, body, opts) {
 
 // ---------- la liste ----------
 const mailSay = (title, text, more = '', bad = true) => `<div class="c-say${bad ? ' bad' : ''}">${MI('warn')}<div class="c-grow"><b>${esc(title)}</b> ${esc(text)}${more}</div></div>`;
-const mailVoid = (title, text) => `<div class="c-void"><b>${esc(title)}</b><p>${esc(text)}</p></div>`;
+const mailVoid = (title, text, btn = '') => `<div class="c-void"><b>${esc(title)}</b><p>${esc(text)}</p>${btn}</div>`;
 const SKELETON = `<div class="c-page" aria-label="Chargement…">${'<div class="c-ln"><span class="w"></span><span class="t"><i class="c-sk"></i><i class="c-sk"></i></span></div>'.repeat(7)}</div>`;
 function mailRow(it) {
   const { text } = mailWhen(it.date);
@@ -66,7 +66,7 @@ function drawMails() {
   if (html) html = `<div class="c-page">${html}</div>`;
   if (!items.length && !ml.error) {
     if (!ml.loaded) html = SKELETON;
-    else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Branche Gmail, Outlook ou iCloud depuis ton PC, dans Réglages. Tes mails arriveront ici.');
+    else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Gmail, Outlook ou iCloud : tes mails arriveront ici.', '<button type="button" class="c-b main" data-full>Brancher une boîte</button>');
     else if (!$('#msay').innerHTML) html += ml.boxes.some((b) => b.syncing) ? mailVoid('Cortex lit ta boîte', 'Les premiers mails arrivent dans un instant.') : mailVoid('Rien dans ta boîte de réception', 'Un mail archivé se retrouve par la loupe.');
   }
   if (ml.next && items.length) html += `<div class="mnext">${ml.more ? '<span class="c-spin"></span>' : '<button type="button" class="c-b" data-mnext>Voir la suite</button>'}</div>`;
@@ -127,6 +127,7 @@ mailsEl.addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.mid) openMail(b.dataset.mid, ml.items.find((x) => x.id === b.dataset.mid));
   else if (b.dataset.kept) openKept(b.dataset.kept);
+  else if ('full' in b.dataset) openFull();
   else if ('mretry' in b.dataset) loadMails();
   else if ('mnext' in b.dataset) moreMails(true);
 });

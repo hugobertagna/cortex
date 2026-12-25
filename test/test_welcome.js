@@ -53,6 +53,11 @@ const skip = (why) => {
       await page.reload({ waitUntil: 'load' });
       await page.waitForSelector('#dashWeek [data-open-day]');
       assert.strictEqual(await page.isVisible('#welcome'), false, 'choisi : ne revient pas');
+      // « argent » dans Ctrl+P, rien de branché : ce qui se branche
+      await page.keyboard.press('Control+p');
+      await page.fill('#switcherInput', 'argent');
+      await page.locator('#switcherList').getByText('Argent', { exact: true }).click();
+      await page.waitForSelector('.prefs-page[data-rub="money"]', { state: 'visible' });
       await page.context().close();
       // ---------- le téléphone ----------
       page = await open(true, theme);
@@ -60,11 +65,17 @@ const skip = (why) => {
       assert.deepStrictEqual(await ways(page), ['add', 'accounts', 'notes', 'skip']);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rien ne dépasse');
       await shot(page, 'ouverture-tel-' + theme);
+      // rien de branché : pas d'onglet « Argent » qui ne mène à rien, ⋯ dit quoi brancher
+      assert.strictEqual(await page.isVisible('#moneyTab'), false);
       await page.click('#welcome [data-w="skip"]');
-      await page.waitForSelector('.dayvoid');
+      await page.waitForSelector('.dayvoid [data-full]');
       await page.reload({ waitUntil: 'load' });
       await page.waitForSelector('.dayvoid');
       assert.strictEqual(await page.$('#welcome'), null, 'passé : ne revient pas');
+      await page.click('#more');
+      await page.waitForSelector('#moneyWire');
+      await shot(page, 'reglages-tel-' + theme);
+      await page.goBack();
       // sans compte Claude : dit avant la question, sans exemple qui échouerait
       await page.click('#chatTab');
       await page.waitForSelector('#log .c-void');
@@ -80,6 +91,12 @@ const skip = (why) => {
     await asked;
     await page.waitForTimeout(200);
     assert.ok(await page.isVisible('#log [data-q]'), 'avec un compte : ses exemples');
+    await page.context().close();
+    // un groupe suffit : l'onglet est là
+    const made = await fetch(srv.url + '/api/groups/new', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Voyage', people: ['Camille'] }) });
+    assert.ok(made.ok, await made.text());
+    page = await open(true, 'light');
+    await page.waitForSelector('#moneyTab');
     await page.context().close();
     // ---------- une seule note à lui : jamais l'écran des débuts, même sur un appareil neuf ----------
     fs.writeFileSync(path.join(root, 'Courses.md'), '# Courses\n');

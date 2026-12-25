@@ -149,11 +149,12 @@ async function setPush(on) {
   await post('/api/push/subscribe', { subscription: s.toJSON(), label: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'navigateur' });
   await post('/api/push/test', {}).catch(() => {});
 }
-// brancher un compte : la page complète, sur ses comptes
-function openFull() {
+// brancher quelque chose : la page complète, sur ses comptes (ou l'argent)
+function openFull(rub = 'comptes') {
   try { sessionStorage.setItem('cortexFull', '1'); } catch { /* navigation privée */ }
-  location.href = '/#comptes';
+  location.href = '/#' + rub;
 }
+$('#moneyWire').addEventListener('click', () => openFull('argent'));
 $('#seenBody').addEventListener('click', async (e) => {
   if (e.target.closest('[data-accounts]')) { openFull(); return; }
   const b = e.target.closest('button[data-mail], button[data-keep]');

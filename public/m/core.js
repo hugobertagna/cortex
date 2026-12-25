@@ -107,6 +107,13 @@ function goScreen(name, args = {}) {
   $('#title').focus({ preventScroll: true });
   onScreen().open?.({ from: was, ...args });
 }
+// l'onglet « Argent », caché tant que rien n'est branché (money de /api/dashboard), comme sur le PC ; ⋯ dit alors quoi brancher
+function moneyIs(there) {
+  if (there !== undefined) store.set('cortexNoMoney', there === false ? '1' : '');
+  const none = store.get('cortexNoMoney') === '1';
+  $('#moneyTab').hidden = none && state.view !== 'account';
+  $('#moneyWire').hidden = !none;
+}
 // l'en-tête, la case, les onglets et la section à l'écran, d'après l'état ; rappelé quand l'un d'eux change
 function drawFrame() {
   const s = onScreen();
@@ -122,6 +129,7 @@ function drawFrame() {
   $('#find').hidden = !s.search;
   $('#chats').hidden = $('#new').hidden = state.view !== 'chat';
   $('#tabs').hidden = full;
+  moneyIs();
   for (const [n, x] of screens) { const b = $('#' + x.tab); if (n === state.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   drawBox();
 }
