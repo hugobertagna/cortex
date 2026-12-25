@@ -22,7 +22,11 @@
 .mailb { padding: 4px 18px 24px; } #mailTitle { margin: 0 0 16px; font-size: 23px; line-height: 1.22; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; } #mailTitle:focus { outline: none; /* un titre, pas une commande */ }
 .mailb .mv.mv-phone { padding: 0; border: 0; border-radius: 0; background: none; } .mailb .mv .mv-body { max-width: none; font-size: 16.5px; line-height: 1.58; color: var(--fg-body); }
 #mMore .i { stroke-width: 3.2; } .mailb .mv .mv-labels { display: none; } .mailb .mv :is(.mv-addr, .mv-sub, .mv-when) { font-size: 14px; }
-.mailb .mv .mv-files li { display: flex; align-items: center; gap: 8px; } .mailb .mv-files .i { width: 17px; height: 17px; color: var(--muted); }
+.mailb .mv .mv-files { display: block; margin: 0 0 18px; border: 1px solid var(--line2); border-radius: var(--r-card); overflow: hidden; } .mailb .mv .mv-files li { padding: 0; border: 0; border-radius: 0; font-size: 15.5px; } .mailb .mv .mv-files li + li { border-top: 1px solid var(--st-line); }
+.mailb .mv .mv-files li:not(:has(button)), .mailb .mv-files button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; box-sizing: border-box; padding: 7px 12px; } .mailb .mv-files button { border: 0; background: none; color: var(--fg); font: inherit; text-align: left; } .mailb .mv-files button:focus-visible { outline-offset: -3px; }
+.mailb .mv-files .i { width: 18px; height: 18px; color: var(--muted); } .mailb .mv-files b { display: block; font-weight: 600; } .mailb .mv .mv-files small { display: block; font-size: 14px; }
+/* une pièce jointe : son texte tel quel */
+#attText { padding: 6px 18px 0; font-size: 16.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-body); -webkit-user-select: text; user-select: text; } #attSay :is(.mwait, .c-say) { margin: 14px 18px; } #attSay .c-b { display: flex; margin-top: 8px; min-height: 44px; background: var(--card); }
 .mwait .c-sk { margin: 14px 0; } .mwait .c-sk:first-child { width: 55%; margin-bottom: 30px; }
 
 .mailb .mv summary { min-height: 44px; display: flex; align-items: center; }
