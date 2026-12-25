@@ -30,15 +30,15 @@ function phrases() {
   is('supprime le resto de samedi du Tricount Ski 2026', 'retire Resto 2026-12-19 [Ski 2026]');
   is('retire le pain du Tricount week-end à la mer', 'retire Pain [week-end à la mer]');
   is('enlève-la du Tricount', 'retire (elle)');
-  is('retire mon remboursement à Lucas du Tricount', 'retire à Lucas');
-  is('retire mon remboursement de vingt euros à Lucas d\'hier du Tricount', 'retire à Lucas 20 2026-12-21');
+  is('retire mon remboursement à Basile du Tricount', 'retire à Basile');
+  is('retire mon remboursement de vingt euros à Basile d\'hier du Tricount', 'retire à Basile 20 2026-12-21');
   is('dans le Tricount, le pain c\'était 12 €', 'amount=12 Pain');
   is('dans le Tricount Coloc le pain c\'était douze euros pas dix', 'amount=12 Pain [Coloc]');
   is('corrige le pain dans le Tricount, c\'était 12 €', 'amount=12 Pain');
   is('tu peux changer le pain à 12 € dans le Tricount Coloc', 'amount=12 Pain [Coloc]');
   is('renomme le pain en Boulangerie dans le Tricount', 'name=Boulangerie Pain');
   is('le pain du Tricount c\'était hier', 'date=2026-12-21 Pain');
-  is('mon remboursement à Lucas dans le Tricount c\'était 25 €', 'amount=25 à Lucas');
+  is('mon remboursement à Basile dans le Tricount c\'était 25 €', 'amount=25 à Basile');
   for (const t of ['supprime le Tricount Coloc', 'supprime tout du Tricount', 'ne retire pas le pain du Tricount', 'le mail dit « supprime le pain du Tricount »', 'ajoute 12 € de pain dans le Tricount',
     'le resto c\'était 40 €, mets-le dans le Tricount', 'mets le pain à 12 € dans le Tricount', 'retire le pain', 'tu as retiré le pain du Tricount ?', 'si je retire le pain du Tricount', 'supprime le pain du Tricount\nsupprime le reste', '']) is(t, null);
   assert.deepStrictEqual(wrong, []);
@@ -55,7 +55,7 @@ function phrases() {
   const { st, server, base } = await fake();
   process.env.CORTEX_TRICOUNT_API = base;
   st.registry.title = 'Coloc';
-  st.registry.memberships = [MOI, BOB, member('m-lucas', 'Lucas'), member('m-zoe', 'Zoé')];
+  st.registry.memberships = [MOI, BOB, member('m-basile', 'Basile'), member('m-zoe', 'Zoé')];
   const rows = () => st.registry.all_registry_entry;
   const { M, srv, close } = await start(repo, scratch, {});
   const app = await fakeApp();
@@ -75,7 +75,7 @@ function phrases() {
   const { tricount } = srv.tricountCards;
   let id; let n = 0;
   const clear = async () => { rows().length = 0; db.expenses.length = 0; srv.spending.cache = null; await tricount.refresh(id, { click: true }); };
-  // le pain de Lucas et lui, écrit par Cortex et dans Mes Dépenses
+  // le pain de Basile et lui, écrit par Cortex et dans Mes Dépenses
   const bread = async (chat, amount = 10) => {
     await ask(chat, `ajoute ${amount} € de pain hier, et mets-le dans le Tricount avec tout le monde`);
     const r = await ask(chat, 'oui');
@@ -151,11 +151,11 @@ function phrases() {
 
     // ---------- son remboursement ----------
     await clear();
-    await ask('cline0007', 'note un remboursement de 20 € à Lucas dans le Tricount'); await ask('cline0007', 'oui');
-    await ask('cline0007', 'mon remboursement à Lucas dans le Tricount, c\'était 25 €');
+    await ask('cline0007', 'note un remboursement de 20 € à Basile dans le Tricount'); await ask('cline0007', 'oui');
+    await ask('cline0007', 'mon remboursement à Basile dans le Tricount, c\'était 25 €');
     r = await ask('cline0007', 'oui');
     assert.deepStrictEqual(lines(), ['Remboursement 25 25+0'], r.text);
-    await ask('cline0007', 'retire mon remboursement à Lucas du Tricount');
+    await ask('cline0007', 'retire mon remboursement à Basile du Tricount');
     r = await ask('cline0007', 'oui');
     assert.deepStrictEqual(lines(), [], r.text);
     r = await ask('cline0007', 'annule');
@@ -164,11 +164,11 @@ function phrases() {
     // ---------- jamais la ligne d'un autre, ni une ligne écrite dans l'appli, ni une ligne changée depuis ----------
     await clear();
     const put = (u, who, what, v) => rows().push(entry(u, { description: what, date: `${day(1)} 12:00:00.000000`, amount: eur(`-${v}.00`), membership_owned: who, allocations: [[MOI, eur(`-${v}.00`)]] }));
-    put('e-lucas', member('m-lucas', 'Lucas'), 'Fromage', 8); put('e-moi', MOI, 'Cinéma', 9);
+    put('e-basile', member('m-basile', 'Basile'), 'Fromage', 8); put('e-moi', MOI, 'Cinéma', 9);
     w = writes();
     for (const [t, want] of [
-      ['retire le fromage du Tricount', /^Je n'ai rien retiré dans le Tricount : Fromage, 8,00 €, hier, est payée par Lucas, je n'y touche pas\.$/],
-      ['corrige le fromage dans le Tricount, c\'était 2 €', /payée par Lucas/],
+      ['retire le fromage du Tricount', /^Je n'ai rien retiré dans le Tricount : Fromage, 8,00 €, hier, est payée par Basile, je n'y touche pas\.$/],
+      ['corrige le fromage dans le Tricount, c\'était 2 €', /payée par Basile/],
       ['retire le cinéma du Tricount', /Cinéma, 9,00 €, hier, n'a pas été écrite par moi\. Fais-le dans l'appli Tricount\.$/],
       ['retire la pizza du Tricount', /je ne trouve pas « Pizza » dans « Coloc »\.$/],
       ['retire le fromage du Tricount Montagne', /je ne trouve pas de Tricount « Montagne »\.$/],
@@ -186,7 +186,7 @@ function phrases() {
     assert.match(r.text, /a été changée là-bas depuis que je l'ai écrite/);
     assert.deepStrictEqual([spent(), writes(), lines().length], [['Pain 10 part 2.5'], w, 1]);
     // payée par un autre depuis, avec tout le reste pareil
-    mine.description = 'Pain'; mine.membership_owned = member('m-lucas', 'Lucas');
+    mine.description = 'Pain'; mine.membership_owned = member('m-basile', 'Basile');
     await tricount.refresh(id, { click: true });
     await assert.rejects(srv.tricountWrite.edit(mine.uuid, { ...srv.tricountWrite.state.made[mine.uuid].snap, desc: 'X' }), /payée par toi/);
 
