@@ -178,9 +178,9 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
     async 'vide, en cours, erreur'() {
       const v = await open({ fix: { ...EMPTY } });
       assert.strictEqual(await flat(v, '#sub'), 'Ta journée est libre.');
-      assert.match(await flat(v, '#day'), /Rien de prévu aujourd'hui\. Touche ＋ et écris comme tu parles : « DM de maths pour jeudi »\. Pour voir tes rendez-vous, branche ton agenda depuis ton PC\./);
+      assert.match(await flat(v, '#day'), /Rien de prévu aujourd'hui\. Touche ＋ et écris comme tu parles : « DM de maths pour jeudi »\. ?Brancher un agenda/);
       const on = await open({ fix: { ...EMPTY, calendars: 2 } });
-      assert.doesNotMatch(await flat(on, '#day'), /branche/, 'un agenda est déjà branché');
+      assert.doesNotMatch(await flat(on, '#day'), /Brancher/, 'un agenda est déjà branché');
       const c = await open({ fix: 'hang', wait: false });
       await c.waitForSelector('#day .c-sk');
       assert.strictEqual(await flat(c, '#sub'), 'Un instant…');

@@ -308,7 +308,7 @@ function phrases() {
     {
       const asked = [];
       const no = new Proxy({}, { get: (o, k) => () => { asked.push(k); throw new Error(String(k)); } });
-      const say = new SpendSay({ client: { status: () => ({ connected: true }) }, undo: no, spending: no, tricount: { on: () => true, add: no.add }, changed: () => asked.push('changed') });
+      const say = new SpendSay({ client: { status: () => ({ connected: true }) }, undo: no, spending: no, tricount: { on: () => true, _lists: () => [], add: no.add }, changed: () => asked.push('changed') });
       assert.strictEqual(typeof say.take('c', ORDER), 'function');
       say._chat('c').ask = { what: 'tri', at: Date.now(), names: [], fields: { tri: {} }, lists: [], text: 'Je valide ?' };
       assert.strictEqual(typeof say.take('c', 'oui'), 'function');

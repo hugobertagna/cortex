@@ -6,7 +6,8 @@ async function openDaily() { const { id } = await api('/api/daily', { method: 'P
 $('#btnSwitcher').addEventListener('click', () => openSwitcher());
 $('#btnNew').addEventListener('click', () => openNewModal());
 $('#btnDaily').addEventListener('click', openDaily);
-$('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? openGraph() : $('#gClose').click()));
+const showMap = (go) => ($('#graphView').classList.contains('hidden') ? go() : $('#gClose').click());
+$('#btnGraph').addEventListener('click', () => showMap(() => useExtra('map', openGraph))); // le menu de l'application
 $('#emptyView').addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]')?.dataset.action;
   if (a === 'weekly') openWeekly();
@@ -18,7 +19,7 @@ function setPanel(on) {
   if (on && state.current && store.get('rpTab', 'links') === 'links') renderLocalGraph();
 }
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); toggleTerminal(); return; }
+  if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); if (state.terminal !== false) extraKey('term', toggleTerminal); return; }
   if (e.target.closest && e.target.closest('#termHost')) return; // the terminal keeps its own keys (Ctrl+L, Ctrl+R, Esc...)
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') { e.preventDefault(); goScreen('add'); return; } // a browser keeps Ctrl+N and Ctrl+Maj+N
   if (!e.ctrlKey && !e.metaKey) {
@@ -32,7 +33,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   const map = {
-    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => $('#btnGraph').click(), j: openDaily,
+    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => extraKey('map', () => showMap(openGraph)), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => togglePanel('links'),
     ',': () => openPrefs(),
@@ -199,6 +200,7 @@ async function repairFrom(id, accounts) {
   $('#vaultName').textContent = baseName(info.vault);
   $('#vaultBtn').title = info.vault;
   await loadNotes();
+  drawExtras(); // les modèles du dossier de notes sont connus (public/app/extras.js)
   const savedTabs = store.get('tabs', null); // the tabs of last time, for this folder of notes only
   tabs = Tabs.restore(savedTabs?.vault === info.vault ? savedTabs.list : [], (id) => state.byId.has(id));
   tabState.ready = true;
@@ -215,7 +217,7 @@ async function repairFrom(id, accounts) {
   const accounts = api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
-  const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
+  const rub = { '#comptes': 'mail', '#argent': 'money', '#sante': 'health' }[location.hash];
   const fix = location.hash.startsWith('#reparer=') ? decodeURIComponent(location.hash.slice(9)) : ''; // « Reconnecter », « Changer le mot de passe » touchés sur le téléphone
   if (rub || fix) history.replaceState(null, '', location.pathname);
   // back from the server's screen (« C'est fait », public/bureau.js): the assistant goes on where it was

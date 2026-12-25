@@ -1,5 +1,5 @@
-// L'écran Réglages du PC (public/app/prefs.js) dans Chromium : dix rubriques dans une seule vue, chaque ancien point
-// d'entrée ouvre la sienne, un compte en panne se voit et se répare en un clic, aucun mot de passe ne reste dans un
+// L'écran Réglages du PC (public/app/prefs.js) dans Chromium : l'essentiel d'abord, le reste sous « Plus de réglages », dix rubriques
+// dans une seule vue, chaque ancien point d'entrée ouvre la sienne, un compte en panne se voit et se répare en un clic, aucun mot de passe ne reste dans un
 // champ, tout au clavier, clair et sombre, sans rien qui dépasse. CORTEX_SHOTS = dossier des captures.
 /* global document, window, innerHeight, state, goScreen, screenState, getComputedStyle, openPrefs, openAccounts, openHealth, toggleHelp, openVolumes, openVaultManager, openRemote, openNote, onAccountsEvent */
 'use strict';
@@ -13,8 +13,9 @@ const skip = (why) => {
   if (process.env.CORTEX_TEST_BROWSER === '1') { console.error('ÉCHEC : navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); process.exitCode = 1; return; }
   console.log('réglages : sauté, ' + why);
 };
-const RUBS = ['look', 'mail', 'school', 'money', 'folders', 'ai', 'reminders', 'pc', 'health', 'help'];
-const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricount', 'Dossiers de notes', 'Assistant', 'Rappels', 'Ce PC', 'Santé de Cortex', 'Aide et raccourcis'];
+// Pronote est branché : École est avec l'essentiel ; ni Mes Dépenses ni banque : l'argent est dessous
+const RUBS = ['look', 'mail', 'school', 'folders', 'ai', 'reminders', 'help', 'money', 'pc', 'health'];
+const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Dossiers de notes', 'Assistant', 'Rappels', 'Aide et raccourcis', 'Mes Dépenses, Tricount', 'Ce PC', 'Santé de Cortex'];
 
 (async () => {
   let pw;
@@ -78,6 +79,8 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
       await at('mail');
       assert.strictEqual(await page.$eval('#frameMenu', (m) => m.matches(':popover-open')), false, 'plus de menu');
       assert.strictEqual(await page.getAttribute('#actPrefs', 'aria-current'), 'page');
+      await wait(async () => (await page.$$('#prefsNav [data-rub]')).length === 7, 'l\'essentiel seulement');
+      await page.click('#prefsMore');
       assert.deepStrictEqual(await page.$$eval('#prefsNav [data-rub]', (b) => b.map((x) => x.querySelector('span').textContent)), NAMES);
       assert.deepStrictEqual(await page.$$eval('#prefsNav [data-rub]', (b) => b.map((x) => x.dataset.rub)), RUBS);
 
@@ -196,7 +199,7 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
       await page.focus('#prefsNav [data-rub="folders"]');
       await page.keyboard.press('ArrowDown'); await at('ai');
       assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.rub), 'ai');
-      await page.keyboard.press('End'); await at('help');
+      await page.keyboard.press('End'); await at('health');
       await page.keyboard.press('Home'); await at('look');
       await page.evaluate(() => openNote('Alpha'));
       await wait(() => page.evaluate(() => state.current?.id === 'Alpha'), 'Alpha');
@@ -250,6 +253,7 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
       await page.click('#prefsNav [data-rub="folders"]');
       await wait(async () => /sur le PC où Cortex tourne/.test(await page.innerText('.prefs-page[data-rub="folders"]')), 'la phrase');
       assert.deepStrictEqual([await shown('#volList'), await shown('#vmAdd'), await shown('#vmOpen')], [false, false, false]);
+      if (!(await shown('#prefsNav [data-rub="pc"]'))) await page.click('#prefsMore');
       await page.click('#prefsNav [data-rub="pc"]');
       await wait(() => page.$eval('#remoteOn', (e) => e.disabled), 'l\'accès à distance ne se change pas d\'ici');
       remote = false; accounts = [...sane, ill];
@@ -263,6 +267,7 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
         await page.goto('about:blank');
         await page.goto(srv.url + '/', { waitUntil: 'load' });
         await page.click('#actPrefs');
+        if (id === 'pc') await page.click('#prefsMore');
         await page.click(`#prefsNav [data-rub="${id}"]`);
         await at(id);
         assert.ok(!(await there()), id + ' : pas encore su');

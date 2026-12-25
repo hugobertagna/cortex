@@ -149,6 +149,10 @@ function drawDay({ tick = false } = {}) {
 
   let html = dayErrorHtml() || needs.html(); // Cortex ne répond pas : rien d'autre ne se répare d'ici
   if (html) html = `<div class="dsay">${html}</div>`;
+  if (window.CortexWelcome.shown(d)) { // la toute première ouverture
+    paintDay(html + `<section id="welcome" class="welcome" aria-label="Pour commencer">${window.CortexWelcome.html(DAY_WAYS)}</section>`);
+    return;
+  }
   html += '<div class="c-page">';
   const over = late.filter((t) => !t.done);
   if (late.length) {
@@ -160,8 +164,8 @@ function drawDay({ tick = false } = {}) {
   const none = !late.length && !due.length && !events.length;
   html += eventLines(events, td, now);
   if (due.length) html += `<h2 class="c-sec">À faire aujourd'hui</h2>${due.map((t) => taskLine(t)).join('')}`;
-  const agenda = d.calendars ? '' : ' Pour voir tes rendez-vous, branche ton agenda depuis ton PC.';
-  if (none) html += `<div class="dayvoid"><b>Rien de prévu aujourd'hui.</b><p>Touche ＋ et écris comme tu parles : «&nbsp;DM de maths pour jeudi&nbsp;».${agenda}</p></div>`;
+  const agenda = d.calendars ? '' : '<button type="button" class="c-b" data-full>Brancher un agenda</button>';
+  if (none) html += `<div class="dayvoid"><b>Rien de prévu aujourd'hui.</b><p>Touche ＋ et écris comme tu parles : «&nbsp;DM de maths pour jeudi&nbsp;».</p>${agenda}</div>`;
   html += '</div>';
 
   const band = bandHtml(d, td, now);
@@ -171,6 +175,12 @@ function drawDay({ tick = false } = {}) {
   if (dv.money?.account?.connected) html += '<div class="dmoney"><button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button></div>';
   paintDay(html);
   calDraw(); // le calendrier ouvert par-dessus (calendar.js)
+}
+const DAY_WAYS = [['add', 'Noter une chose à faire', 'Écris-la comme tu parles, Cortex la range au bon jour.'], ['accounts', 'Brancher mes mails et mon agenda', 'Google, iCloud ou Outlook. Tu choisis ce qu\'il voit.'], ['notes', 'Écrire une note rapide', 'Une idée, gardée dans le journal du jour.']];
+function welcomeGo(way) {
+  window.CortexWelcome.close();
+  drawDay();
+  if (way === 'add') addOpen(); else if (way === 'accounts') openFull(); else if (way === 'notes') goScreen('notes');
 }
 // « 2 en retard, tuteur dans 40 min » : ce qui attend, puis ce qui vient
 function subHtml(d, late, due, events, now) {
@@ -266,6 +276,7 @@ async function readDay() {
     const data = await getJson('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
     if (seq !== dv.seq) return dv.read;
     Object.assign(dv, { data, error: null, at: Date.now() });
+    moneyIs(data.money);
     calOld();
   } catch (e) {
     if (seq !== dv.seq) return dv.read;
@@ -337,6 +348,9 @@ async function tickTask(t, on) {
 day.addEventListener('change', (e) => { const t = e.target.matches('.trow .c-ck') && dv.rows[e.target.closest('.trow').dataset.i]; if (t) tickTask(t, e.target.checked); });
 day.addEventListener('click', (e) => {
   const on = (sel) => e.target.closest(sel);
+  const way = on('[data-w]');
+  if (way) { welcomeGo(way.dataset.w); return; }
+  if (on('[data-full]')) { openFull(); return; }
   const text = on('.ttext');
   if (text) { openSheet('task', dv.rows[text.closest('.trow').dataset.i]); return; }
   const ev = on('[data-ev]');
@@ -350,7 +364,7 @@ day.addEventListener('click', (e) => {
   if (on('[data-review]')) { const f = dv.data.flashcards; const [k] = f.decks; if (f.decks.length === 1) openReview(k.key, k.name); else openReview(null, ''); return; }
   if (on('[data-cal]')) { calOpen(); return; }
   if (needs.click(e)) return;
-  if (on('[data-weekly]')) { showWeekly(on('[data-weekly]')); return; }
+  if (on('[data-weekly]')) { weekOpen(); return; }
 });
 
 // « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note
@@ -391,22 +405,11 @@ async function loadMonth() {
   }
   drawMonth();
 }
-// the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
+// the week that ends (Monday morning: the one before): shown by week.js
 function weekShown() { const n = new Date(); return T.ymd(T.addDays(n, n.getDay() === 1 && n.getHours() < 12 ? -7 : 0)); }
-async function showWeekly(btn) {
-  const week = weekShown();
-  btn.disabled = true;
-  try {
-    const r = await post('/api/weekly/card', { week, chat: state.chatId });
-    if (!state.actions.some((a) => a.id === r.action.id)) state.actions = [r.action, ...state.actions];
-    goScreen('chat');
-    renderActions();
-  } catch (err) { toast(said(err).message, 5000); }
-  btn.disabled = false;
-}
 monthIn.addEventListener('click', (e) => {
   const weekly = e.target.closest('[data-weekly]');
-  if (weekly) { showWeekly(weekly); return; }
+  if (weekly) { weekOpen(); return; }
   const shift = e.target.closest('[data-mshift]');
   if (shift) {
     monthView.month = window.CortexCal.shiftMonth(monthView.month, Number(shift.dataset.mshift));

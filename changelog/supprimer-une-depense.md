@@ -1,0 +1,1 @@
+- **Supprimer une dépense et la remettre en le disant.** « Supprime la dépense du resto d'hier » : Cortex redit laquelle, un oui suffit. « Remets-la » la rend, jusqu'à trente jours après, et « annule la dernière dépense » marche une journée au lieu de dix minutes si rien n'y a changé.

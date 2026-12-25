@@ -1,0 +1,1 @@
+- **La première ouverture te demande par quoi commencer.** Trois choix, qu'on peut passer : noter une chose à faire, brancher ses mails et son agenda, retrouver ses notes. Seulement tant que Cortex est vide. Sur le téléphone, l'assistant dit avant la question qu'il lui faut un compte Claude.

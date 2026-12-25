@@ -5,6 +5,8 @@ dist/
 vault/Hubs/
 vault/Thèmes/
 vault/.cortex.json
+# les notes de qui lance Cortex depuis le code (lib/start-folder.js)
+/notes/
 *.log
 test/.deps/
 public/vendor-built/

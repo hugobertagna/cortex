@@ -309,7 +309,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   const seq = ++nstate.read;
   $('#nfind').hidden = $('#nsearch').hidden = ndir.hidden = true;
   $('#nread').hidden = false;
-  if (!quiet || absent) $('#nedit').hidden = true;
+  if (!quiet || absent) { $('#nedit').hidden = true; noteMore(null); }
   if (!quiet || absent) { $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null; } // « Réviser » comes back with this note's state
   if (!quiet) {
     $('#ntitle').textContent = String(id).split('/').pop();
@@ -325,6 +325,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
     if (seq !== nstate.read || e.name === 'AbortError') return;
     nstate.open = null;
     $('#nedit').hidden = true;
+    noteMore(null);
     $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null;
     nbody.innerHTML = e.status === 404 ? (id === nstate.today ? NO_JOURNAL : missing(id)) : info('Cette note ne se charge pas', said(e).message, ' <button type="button" data-nreload>Réessayer</button>');
     return;
@@ -339,6 +340,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   $('#nedit').hidden = !n.writable; // écrire : note-edit.js
   nstate.queries = [];
   nbody.innerHTML = bodyHtml(n);
+  noteMore(n); // note-more.js
   phoneReview(n, seq);
   fillQueries(n.id);
   if (quiet) $('#nread').scrollTop = top; // drawn again in place (a box ticked, a change on the PC)

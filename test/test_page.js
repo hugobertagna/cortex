@@ -81,7 +81,7 @@ const until = async (fn, what, ms = 5000) => {
     // ---------- the page of the PC ----------
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 } });
     await watch(ctx);
-    await ctx.addInitScript(() => { try { if (!localStorage.getItem('cortex.graph3d')) localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } }); // the map in 2D
+    await ctx.addInitScript(() => { try { if (!localStorage.getItem('cortex.graph3d')) { localStorage.setItem('cortex.graph3d', 'false'); localStorage.setItem('cortex.extras', '{"since":0,"map":true,"term":true}'); } } catch { /* */ } }); // the map in 2D, on a PC where Cortex has served (a first time: test_extras)
     const page = await ctx.newPage();
     page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(20000); // a whole load is slow when other suites run on the same PC
     const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return Boolean(e && !e.classList.contains('hidden') && !e.hidden && e.getClientRects().length > 0); }, sel);

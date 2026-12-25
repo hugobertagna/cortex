@@ -2,7 +2,7 @@
 // cause une fois ; ce qui se répare seul se tait tant que ça ne dure pas ; une seule notification ; et le même message sur
 // l'accueil du PC et Aujourd'hui du téléphone (clair et sombre), qui part dès que c'est réparé.
 // CORTEX_SHOTS=<dossier> : garde les captures.
-/* global document, onLive, screenState, prefsState, goScreen, ml, accState, drawMailSay, cortexNeeds, needs -- dans page.evaluate, côté page */
+/* global document, onLive, screenState, prefsState, goScreen, ml, onAccountsEvent, cortexNeeds, needs -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -133,6 +133,25 @@ const BROKEN = [
     assert.match(rows, /Le disque du serveur est presque plein/); assert.ok(!/<button/.test(rows), 'Santé ne renvoie pas à Santé');
   }
 
+  // ---------- deux lectures qui se croisent (l'ouverture et un événement) : la dernière demandée fait foi, une perdue n'en jette pas une bonne ----------
+  {
+    const [bank, disk] = [{ bank: { ...linked, state: 'locked' } }, { disk: { free: 1, total: 100 } }].map((x) => needsOf(items({ ...FINE, ...x })));
+    const race = () => { const asked = []; const c = V.mount({ get: () => new Promise((ok, no) => { asked.push({ ok: (needs) => ok({ needs }), no: () => no(new Error('coupé')) }); }), changed() {} }); return { c, asked, reads: [c.load(), c.load()] }; };
+    const ids = (c) => c.needs().map((n) => n.id);
+    for (const lostFirst of [true, false]) {
+      const { c, asked: [a, b], reads } = race();
+      if (lostFirst) { b.no(); await reads[1]; a.ok(bank); } else { a.ok(bank); await reads[0]; b.no(); }
+      await Promise.all(reads);
+      assert.deepStrictEqual(ids(c), ['bank'], 'la seconde perdue : la panne lue par la première est dite');
+    }
+    for (const lateFirst of [true, false]) {
+      const { c, asked: [a, b], reads } = race();
+      if (lateFirst) { b.ok(disk); await reads[1]; a.ok(bank); } else { a.ok(bank); await reads[0]; b.ok(disk); }
+      await Promise.all(reads);
+      assert.deepStrictEqual(ids(c), ['disk'], 'la plus récente gagne, quel que soit l\'ordre des réponses');
+    }
+  }
+
   await onScreen();
   console.log('test_needs OK');
   process.exit(process.exitCode || 0);
@@ -253,9 +272,11 @@ async function onScreen() {
     assert.doesNotMatch(await page.innerText('#healthList [data-hid="money"]'), /Mes Dépenses[\s\S]*Mes Dépenses/, 'dit une fois');
     if (shots) await page.screenshot({ path: path.join(shots, 'sante-pc.png') });
     // Mails et Argent : les mots et le bouton de l'accueil, droit au geste
-    await page.evaluate(() => { goScreen('mails'); });
-    await page.waitForFunction(() => screenState.name === 'mails');
-    await page.evaluate((list) => { ml.boxes = [{ id: 'c', label: 'x' }]; accState.list = list; drawMailSay(); }, inputs.accounts);
+    // la boîte et son compte par les vraies lectures de l'écran : posés à la main, la liste relue par goScreen les effaçait
+    await page.route(/\/api\/accounts$/, (r) => r.fulfill({ json: inputs.accounts }));
+    await page.route(/\/api\/mails\?/, (r) => r.fulfill({ json: { items: [], boxes: [{ id: 'c', label: 'x' }], next: null } }));
+    await page.evaluate((list) => { onAccountsEvent(list); goScreen('mails'); }, inputs.accounts);
+    await page.waitForFunction(() => screenState.name === 'mails' && ml.loaded && !ml.loading && ml.boxes.length === 1);
     assert.match(await page.innerText('#mlSay'), /« Mon agenda des cours et des rendez-vous » ne se met plus à jour\. Le serveur ne répond pas\.\s*Réessayer/);
     await page.route(/\/api\/spending(\?.*)?$/, (r) => r.fulfill({ json: { account: { connected: true, error: 'refusée', errorCode: 'auth' }, error: 'refusée', cards: [], likely: [] } }));
     await page.evaluate(() => { goScreen('spend'); });
