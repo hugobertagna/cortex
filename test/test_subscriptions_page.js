@@ -101,7 +101,8 @@ function world() {
     assert.deepStrictEqual([names(d.ended), d.alerts, d.month.total], [['Salle Krono'], [], 30.97]);
     // gardé après un redémarrage, chiffré, sans nom ni montant
     const kept = fs.readFileSync(file, 'utf8');
-    assert.ok(!/krono|salle|answers|ended|29/i.test(kept.slice(0, 40)) && !/krono|answers|"ended"/i.test(kept), 'chiffré');
+    // que du chiffré : un mot ou un nombre cherché dedans peut y tomber par hasard
+    assert.match(kept, /^mk1:[\w+/=]+$/, 'chiffré');
     const clear = await secrets.unprotect(kept);
     assert.ok(/"ended"/.test(clear) && !/krono|zikmu|29\.9|2990|k-bis/i.test(clear), 'des empreintes seulement');
     // débité de nouveau, demain : une alerte
