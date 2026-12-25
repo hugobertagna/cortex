@@ -103,6 +103,7 @@ const skip = (why) => {
         const errors = [];
         page.on('pageerror', (x) => errors.push(x.message));
         await page.goto(srv.url + (kind === 'phone' ? '/m.html' : '/'), { waitUntil: 'load' });
+        if (kind === 'pc') await page.waitForSelector('#dashWeek [data-open-day]'); // la case connaît ses agendas
         const word = kind === 'phone' ? 'Kiné' : 'Coiffeur';
         if (kind === 'phone') { await page.click('#plus'); await page.fill('#addBox textarea', word + ' demain 15h30'); await page.click('#addBox [data-go]'); } else { await page.fill('#dashInput', word + ' demain 15h30'); await page.press('#dashInput', 'Enter'); }
         await page.waitForFunction((w) => [...document.querySelectorAll('#dashAdded, #dadded')].some((b) => b.innerText.includes(w) && b.innerText.includes('Cortex')), word);
