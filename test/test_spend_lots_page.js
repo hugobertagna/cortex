@@ -103,7 +103,8 @@ function world() {
     if (!m.phone) assert.strictEqual(Number(/\d+/.exec(await m.innerText('#btnPending'))[0]), n, 'la pastille');
     assert.strictEqual(await badge(), n, 'le serveur');
   };
-  const go = (m, key) => m.evaluate(([k, phone]) => (phone ? pendPiles().spend : spendPile()).go(k), [key, m.phone]);
+  // redemandée tant qu'elle n'est pas là : après un geste, une question revient dans la pile avec la liste relue
+  const go = (m, key) => m.waitForFunction(([k, phone]) => { const p = phone ? pendPiles().spend : spendPile(); if (p.key() !== k) p.go(k); return p.key() === k; }, [key, m.phone], { polling: 50 });
   const plus = async (m, name) => {
     if (m.phone && await m.isVisible('#pendBox')) await m.click('#pendBack');
     if (m.phone && !await m.isVisible('#account')) await m.click('#moneyTab');
