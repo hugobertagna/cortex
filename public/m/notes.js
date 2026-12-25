@@ -22,8 +22,8 @@ const QMARK = '\uE002'; // an automatic list of the note: its number, alone on a
 const QMARK_END = '\uE003';
 
 function itemHtml(r, snippet) {
-  const where = [kindLabel(r.kind || 'md', r.id), folderOf(r.id) || 'dossier de notes'].filter(Boolean).join(' · ');
-  return `<button type="button" class="nitem" data-nid="${esc(r.id)}"><b>${esc(r.title || r.id.split('/').pop())}</b><small>${esc(where)}${r.when ? ' · ' + esc(r.when) : ''}</small>${snippet ? `<span>${snippet}</span>` : ''}</button>`;
+  const where = r.where ?? [kindLabel(r.kind || 'md', r.id), folderOf(r.id) || 'dossier de notes'].filter(Boolean).join(' · ');
+  return `<button type="button" class="nitem" data-nid="${esc(r.id)}"><b>${esc(r.title || r.id.split('/').pop())}</b><small>${[where, r.when].filter(Boolean).map(esc).join(' · ')}</small>${snippet ? `<span>${snippet}</span>` : ''}</button>`;
 }
 // the notes changed last ; what is searched has its own screen (askNotes)
 async function findNotes() {
@@ -136,20 +136,22 @@ function showList() {
   nstate.read++; // a note still loading does not come back over the list
   $('#nread').hidden = true;
   $('#nrev').hidden = true;
-  $('#nfind').hidden = nstate.find;
+  $('#nfind').hidden = nstate.find || dirs.length > 0;
   $('#nsearch').hidden = !nstate.find;
+  ndir.hidden = nstate.find || !dirs.length;
+  if (!ndir.hidden) ndir.scrollTop = dirs[dirs.length - 1].top;
   drawFrame();
 }
 function openNotes({ search = false, kind, from } = {}) {
   if (search) openFind({ from, kind }); else if (!reading()) findNotes();
 }
-const listAgain = () => { if (reading()) $('#nback').click(); else $('#nfind').scrollTop = 0; };
+const listAgain = () => { if (reading()) $('#nback').click(); else if (dirs.length) closeDir(dirs.length); else $('#nfind').scrollTop = 0; };
 registerScreen('notes', { el: notes, title: 'Notes', box: ['Noter une idée', 'Note rapide, ajoutée à ton journal du jour', 'Ajouter au journal du jour', 'Dicter une note rapide'], search: () => openFind(), open: openNotes, again: listAgain });
 // a note changed on the PC (or a task ticked): the one being read and the list follow
 function notesChanged(ids) {
   clearTimeout(nstate.live);
   nstate.live = setTimeout(() => {
-    if (!reading()) { if (nstate.find) askNotes(); else findNotes(); return; }
+    if (!reading()) { if (nstate.find) askNotes(); else { findNotes(); if (dirs.length) drawDir(); } return; }
     nstate.qcache.clear(); // the automatic lists are asked again
     // not while another note is loading: the one being left would come back over it
     if (nstate.open && nstate.open.id === nbody.dataset.id && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
@@ -303,9 +305,9 @@ const missing = (id) => info('Note introuvable', `« ${id} » n'existe pas (enco
 const isMail = (id) => String(id).startsWith('Mail/');
 async function openNoteView(id, { push = true, quiet = false, absent = false } = {}) {
   if (isMail(id)) { openMail(id); return; } // un mail a sa page (mails.js)
-  if (push) pushEntry(() => ({ note: id, under: (layers.get('search') || layers.get('view'))?.tok, ...(absent ? { absent } : {}) }));
+  if (push) pushEntry(() => ({ note: id, under: (layers.get('search') || layers.get('dir' + dirs.length) || layers.get('view'))?.tok, ...(absent ? { absent } : {}) }));
   const seq = ++nstate.read;
-  $('#nfind').hidden = $('#nsearch').hidden = true;
+  $('#nfind').hidden = $('#nsearch').hidden = ndir.hidden = true;
   $('#nread').hidden = false;
   if (!quiet || absent) $('#nedit').hidden = true;
   if (!quiet || absent) { $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null; } // « Réviser » comes back with this note's state
