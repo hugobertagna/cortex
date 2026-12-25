@@ -546,13 +546,13 @@ function onAccountsEvent(list) {
   if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
 }
 
-// ---------- accounts that need the user (public/errors.js troubles): a dot on « Réglages », a line on the home page ----------
+// ---------- accounts that need the user (public/errors.js troubles): a dot on « Réglages », the message of the home page ----------
 function renderHealth() {
   const list = CortexErrors.troubles(accState.list);
   alertState.accounts = list.length;
   markSettings(); // public/app/screens.js
   mailsChanged(); // public/app/mails.js: a box just plugged in, its first mails
-  window.Dashboard?.health(list);
+  cortexNeeds.accounts(accState.list); // public/app/health.js : le message de l'accueil
 }
 // Google or Microsoft ended Cortex's access: the same sign-in again, in Réglages → Mails et agendas
 // « Mettre à jour » on a Google address: the Google form, to add its mails, its agenda or its Drive in one sign-in

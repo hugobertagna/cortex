@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn, openAccForm -- dans page.evaluate, côté page */
+/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn, openAccForm, cortexNeeds -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -165,18 +165,18 @@ const until = async (fn, what, ms = 5000) => {
     await page.evaluate(() => { learnSt = { ...learnSt, running: false, ask: [{ name: 'v', label: 'Cours', docs: 3 }] }; renderLearn(); });
     // one band at most: an account in trouble first, then the folders
     step = 'comptes en panne';
-    const trouble = (ids, n) => page.evaluate(([l, k]) => window.Dashboard.health(l.map((id) => ({ id, key: id + k, label: 'Compte ' + id, text: 'ne se met plus à jour', action: 'sync' }))), [ids, n]);
+    const trouble = (ids, n) => page.evaluate(([l, k]) => cortexNeeds.set(!l.length ? [] : [{ id: 'account:' + l[0], items: l.map((id) => 'account:' + id), ids: l, keys: Object.fromEntries(l.map((id) => [id, id + k])), say: l.length > 1 ? `${l.length} comptes ne se mettent plus à jour` : `« Compte ${l[0]} » ne se met plus à jour`, why: '', act: 'sync', button: 'Réessayer', again: false }]), [ids, n]);
     const bands = () => page.$$eval('#dashBands > *', (l) => l.filter((x) => x.getClientRects().length).map((x) => x.id));
     assert.deepStrictEqual(await bands(), ['dashLearnBand']);
     await trouble(['a', 'b', 'c'], 1);
     assert.deepStrictEqual(await bands(), ['dashHealth'], 'une seule bande, la panne d\'abord');
-    assert.deepStrictEqual(await page.$$eval('#dashHealth .dh-row', (r) => r.map((x) => x.textContent.trim())), ['3 comptes ne se mettent plus à jourMails et agendas'], 'une seule ligne');
-    await page.click('#dashHealth [data-dh="hide"]');
+    assert.deepStrictEqual(await page.$$eval('#dashHealth .need', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim())), ['3 comptes ne se mettent plus à jour. Réessayer'], 'une seule ligne');
+    await page.click('#dashHealth [data-need-hide]');
     assert.deepStrictEqual(await bands(), ['dashLearnBand'], 'masquée : la suivante prend sa place');
     assert.deepStrictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cortexHealthHidden'))), { a: 'a1', b: 'b1', c: 'c1' });
     await trouble(['a'], 2);
-    assert.strictEqual(await page.$$eval('#dashHealth .dh-go', (r) => r.length), 1, 'un compte : son nom et le bouton qui répare');
-    await page.evaluate(() => { window.Dashboard.health([]); localStorage.removeItem('cortexHealthHidden'); });
+    assert.strictEqual(await page.$$eval('#dashHealth .c-b', (r) => r.length), 1, 'un compte : son nom et le bouton qui répare');
+    await page.evaluate(() => { cortexNeeds.set([]); localStorage.removeItem('cortexHealthHidden'); });
     step = 'apprendre de tes dossiers';
     await page.click('#dashLearnOpen');
     await until(() => shown('#dashLearnModal'), 'la fenêtre des dossiers');
