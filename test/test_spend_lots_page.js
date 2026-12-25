@@ -2,7 +2,7 @@
 // de la pile, dans leur ordre ; un seul nombre partout ; une ligne décochée, un seul clic, « Annuler » ; relier attend, s'annule, puis se dit ; une paire douteuse ; « Déjà
 // rangé » ; « Envoyer plusieurs » attend aussi ; réponse perdue ; deux écrans ; clavier. Fausse banque, faux Mes Dépenses, faux
 // Tricount, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, window, innerWidth, requestAnimationFrame, goScreen, acLook, acRows, spendTab, spendLots, spendPile, pend, pendGo, pendLoad, pendLots, pendPiles, pendItems, pendMute, openPending, spendGo, spendReload, spendItems, spendState -- dans page.evaluate, côté page */
+/* global document, window, innerWidth, requestAnimationFrame, goScreen, acLook, acRows, spendTab, spendLots, spendPile, pend, pendGo, pendLoad, pendLots, pendPiles, openPending, spendGo, spendReload, spendItems, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -277,11 +277,8 @@ function world() {
 
     // ---------- téléphone : « Ajouter » n'est là qu'avec le nom et le montant de sa carte ----------
     await reset();
-    bank.list.push(op('MAISON ORFIL', 27.4, ymd(6))); // deux cartes hors des lots : la flèche a où aller
-    srv.bankBox._forget();
-    await srv.spending.list({ fresh: true });
     const one = await open(true, 'light');
-    const firstCard = () => one.evaluate(() => { const p = pendPiles().spend; const it = window.CortexSpending.items(pendItems().src).find((x) => !pendMute(x)); p.go(it.key); });
+    const firstCard = () => one.evaluate(() => { const p = pendPiles().spend; p.go('l:' + pendLots().asks().at(-1).lot); p.next(); });
     await firstCard();
     await one.waitForSelector('#spPile .sp-card');
     const bar = () => one.evaluate(() => {
@@ -313,10 +310,13 @@ function world() {
     b1 = await safe('après une réponse');
     assert.ok(b1.card && b1.there, JSON.stringify(b1));
     await snap(one, 'pile-3-suivante');
-    // refermée, rouverte : la première question, un lot
+    // refermée, rouverte : la question où l'on était, son haut en vue
+    const was = await one.innerText('#spPile [data-n]');
     await one.click('#pendBack');
     await one.click('[data-pend]');
-    await one.waitForSelector('#spPile .sl-ask');
+    await one.waitForSelector('#spPile .sp-card');
+    assert.strictEqual(await one.innerText('#spPile [data-n]'), was);
+    await safe('rouverte');
     assert.strictEqual(await one.evaluate(() => document.querySelector('#pendBox .scr').scrollTop), 0);
     await one.context().close();
 
