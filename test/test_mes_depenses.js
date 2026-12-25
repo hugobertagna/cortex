@@ -344,6 +344,10 @@ async function duplicates() {
       assert.deepStrictEqual(one1.sp.unsame(tied), { ok: true });
       assert.deepStrictEqual(two1(await one1.sp.list()), [['2026-12-11'], ['2026-12-13']]);
       assert.strictEqual(one1.sp.purchases().find((c) => c.key === tied).open, false);
+      // les mails des cartes qui attendent restent dans la boîte de réception (lib/mail-rules.js)
+      const waits = (l) => [...l.cards, ...l.likely].flatMap((c) => c.mails).sort();
+      assert.deepStrictEqual((await one1.sp.openMails()).sort(), waits(await one1.sp.list()));
+      assert.ok((await one1.sp.openMails()).length >= 2);
       assert.deepStrictEqual([one1.db.posts.length, JSON.stringify(one1.db.expenses)], [0, before], 'rien ne bouge dans Mes Dépenses');
       // reliée par la banque, rangée toute seule ou partie : ce n'est pas sa réponse, rien ne se défait
       const card1 = one1.sp._cards().find((c) => c.key === tied);

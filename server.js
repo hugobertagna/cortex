@@ -468,6 +468,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   // what the user let Cortex do (a mail sent, an event changed...): a plain journal, out of the vault
   const tidyLater = new (require('./lib/tidy-later').TidyLater)({ dir: dataDir(VAULT_DIR), accounts, vault, log: (e) => actionsLog(e) });
+  // « Range les mails de GitHub à part » : the user's rules (lib/mail-rules.js). A mail a card still needs stays in the
+  // inbox, and so does, for a day at most, one the reading of the mails has not seen yet: a card may come of it
+  const mailRules = new (require('./lib/mail-rules').MailRules)({
+    vault, accounts, log: (e) => actionsLog(e), onChange: () => broadcast({ type: 'mail-rules' }),
+    waiting: async () => new Set([...mailActions.list().map((c) => c.mailId), ...deducer.toRead(Date.now() - 864e5), ...await spending.openMails()]),
+  });
   const actionsLog = (entry) => {
     try {
       fs.mkdirSync(dataDir(VAULT_DIR), { recursive: true });
@@ -550,7 +556,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     return deducer.run(opts)
       .catch((e) => console.error('deduce:', e.message))
       .then((r) => { if (r?.suggested || r?.written) autoSort.after(); }) // the duplicates among what was just proposed
-      .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
+      .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); mailRules.kick(); });
   };
   accounts.onSynced = () => {
     autoSort.kick(); // new mails: an expense already in Mes Dépenses
@@ -846,7 +852,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, spoke, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, autoAdd, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, proposeSpend, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, tidyLater, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, tidyLater, mailRules, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
@@ -1113,7 +1119,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendUndo, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, autoAdd, bankBox, groups, subscriptions, moneyAnswer,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendUndo, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, autoAdd, bankBox, groups, subscriptions, moneyAnswer, mailRules, mailActions,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           direct, spendSay, // what the assistant does at once (lib/direct-run.js, lib/spend-say.js), for the tests
