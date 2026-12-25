@@ -2,7 +2,7 @@
 // Un niveau à la fois, le journal du plus récent au plus ancien, ce que l'arbre du PC cache reste caché, et Retour remonte
 // d'un dossier. Vrai serveur, notes inventées, puis Chromium en iPhone 13 (sauté sans Playwright, échec avec
 // CORTEX_TEST_BROWSER=1). CORTEX_SHOTS : un dossier pour les captures.
-/* global document, window, innerWidth -- dans page.evaluate, côté page */
+/* global document, innerWidth, dirs -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -80,7 +80,7 @@ const w = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
     // le défilement revient où il était
     await go('Recettes'); await at('Recettes');
     await m.locator('#ndirList .nitem', { hasText: 'Recette 30' }).scrollIntoViewIfNeeded();
-    await m.waitForFunction(() => window.eval('dirs').at(-1).top > 0);
+    await m.waitForFunction(() => dirs.at(-1).top > 0);
     const y = await m.$eval('#ndir', (x) => x.scrollTop);
     await m.locator('#ndirList .nitem', { hasText: 'Recette 30' }).click(); await m.waitForSelector('#nread:not([hidden])');
     await m.goBack(); await at('Recettes');
