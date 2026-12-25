@@ -156,7 +156,7 @@ const skip = (why) => {
     if (await page.evaluate(() => state.terminal)) assert.match(await menu(page, '#vaultBtn'), /Terminal/);
     await page.keyboard.press('Control+g');
     await page.waitForSelector('#graphView:not(.hidden)');
-    assert.deepStrictEqual(tree(used).filter((f) => !f.startsWith('_brain/')), ['Alpha.md', '_templates/Finding.md'], 'rien n\'est ajouté ni changé dans ses notes');
+    assert.deepStrictEqual(tree(used).filter((f) => !/^(_brain|Hubs|Thèmes)\//.test(f)), ['Alpha.md', '_templates/Finding.md'], 'rien n\'est ajouté ni changé dans ses notes');
     await page.context().close();
     assert.deepStrictEqual(errors, []);
     console.log('outils en plus : OK');

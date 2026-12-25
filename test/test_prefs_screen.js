@@ -253,7 +253,8 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Dossiers de notes', '
       await page.click('#prefsNav [data-rub="folders"]');
       await wait(async () => /sur le PC où Cortex tourne/.test(await page.innerText('.prefs-page[data-rub="folders"]')), 'la phrase');
       assert.deepStrictEqual([await shown('#volList'), await shown('#vmAdd'), await shown('#vmOpen')], [false, false, false]);
-      await page.click('#prefsMore'); await page.click('#prefsNav [data-rub="pc"]');
+      if (!(await shown('#prefsNav [data-rub="pc"]'))) await page.click('#prefsMore');
+      await page.click('#prefsNav [data-rub="pc"]');
       await wait(() => page.$eval('#remoteOn', (e) => e.disabled), 'l\'accès à distance ne se change pas d\'ici');
       remote = false; accounts = [...sane, ill];
 

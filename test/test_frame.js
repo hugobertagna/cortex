@@ -168,6 +168,7 @@ const skip = (why) => {
 
       // ---- Réglages : l'engrenage ouvre l'écran, ses rubriques changent sur place (détail : test_prefs_screen) ----
       await page.click('#actPrefs');
+      await page.click('#prefsMore');
       for (const [label, win] of [['Mails et agendas', '#accShare'], ['Dossiers de notes', '#prefsTrash'], ['Ce PC', '#prefsRemote'], ['Santé de Cortex', '#healthSummary'], ['Aide et raccourcis', '.help-cols']]) {
         await page.click(`#prefsNav button:has-text("${label}")`);
         await wait(() => shown(win), label + ' montre ' + win);
