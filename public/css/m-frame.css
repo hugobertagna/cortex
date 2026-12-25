@@ -53,3 +53,4 @@
 .optsub { display: flex; gap: 8px; padding: 4px 18px 12px 54px; background: var(--card); } .optsub .c-chip { min-height: 44px; padding: 0 18px; font-size: 15px; }
 .goline { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-radius: var(--r-card); background: var(--card); color: var(--fg); font: inherit; font-weight: 650; text-align: left; } .goline .i:first-child { color: var(--accent); } .goline .i:last-child { width: 18px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .vset .sheet, #mic.live, [data-mic].live { animation: none; } }
+[data-full].c-b { min-height: 44px; } /* « Brancher … » d'un écran vide : une cible du doigt */
