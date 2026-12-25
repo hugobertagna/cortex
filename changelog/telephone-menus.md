@@ -1,0 +1,1 @@
+- **Sur le téléphone, les menus se ferment enfin.** « Boîtes et dossiers » et les autres ont une croix, et se ferment aussi en touchant à côté ou en glissant vers le bas. Ajouté à l'écran d'accueil, Cortex s'ouvre en plein écran, même depuis la page de connexion. Dans « À valider », ce que tu viens de faire a sa propre ligne.

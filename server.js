@@ -89,6 +89,9 @@ const MIME = {
 };
 const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
 
+// what the phone reads to put Cortex on its home screen, asked for without the cookie of the session: nothing of the user
+const INSTALL = new Set(['/manifest.webmanifest', '/icon-180.png', '/icon.svg']);
+
 // « PC seulement » : ce qui ne se fait que sur le PC où Cortex tourne, par l'utilisateur lui-même. La porte d'entrée
 // le refuse à un autre appareil (mode serveur) et à l'assistant (X-Cortex-Chat), avant toute route. Testé entrée par
 // entrée par test/test_gate.js. [méthode ('*' = toutes), chemin, true = ce chemin et tout ce qui est dessous]
@@ -997,7 +1000,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if (restarted) return no(401, 'Cortex a redémarré : reconnecte-toi.', 'Cortex a redémarré. Ouvre-le et tape ton mot de passe.');
         req.cortexSiri = siriPhone;
       }
-      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc) || Boolean(siriPhone);
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || INSTALL.has(p) || invitePath || Boolean(relayPc) || Boolean(siriPhone);
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {

@@ -39,6 +39,7 @@
 .panel { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); }
 .vset .sheet { animation: m-up 340ms var(--ease); } @keyframes m-up { from { transform: translateY(60%); } }
 .grab { display: block; width: 38px; height: 5px; margin: -6px auto 12px; border-radius: 4px; background: var(--sep); }
+.sheet > .shut { position: sticky; top: 0; z-index: 2; float: right; margin: -10px -8px 0 8px; background: var(--card); }
 .vset .sheet.ink { padding: 18px 12px calc(12px + env(safe-area-inset-bottom)); color: var(--on-ink); background-color: var(--ink); } .ink .grab { background: color-mix(in srgb, var(--on-ink) 40%, transparent); }
 .ink .c-add { min-height: 58px; } .ink .c-add .c-ib { width: 44px; height: 44px; margin: -8px 0; border-color: transparent; background: none; }
 .ink .c-add-got { margin-top: 10px; padding: 14px; border-radius: 18px; background: var(--card); color: var(--fg); }

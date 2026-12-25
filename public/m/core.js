@@ -168,6 +168,7 @@ function openPanel(name, el, close, focus = el.querySelector('h2')) {
   if (!el.hidden) return;
   panels.push({ el, close, from: document.activeElement });
   el.hidden = false;
+  if (el.classList.contains('vset')) el.querySelector('.sheet').scrollTop = 0; // une feuille rouverte repart du haut
   holdFocus();
   openLayer(name, close);
   if (focus && !focus.matches('button, input, textarea, [tabindex]')) focus.tabIndex = -1;
@@ -182,7 +183,36 @@ function closePanel(name, el) {
   dropLayer(name);
   if (p.from?.isConnected) p.from.focus({ preventScroll: true });
 }
-document.addEventListener('click', (e) => { const p = panels[panels.length - 1]; if (p && e.target === p.el && p.el.classList.contains('vset')) p.close(); });
+// une feuille se ferme aussi du doigt : un toucher sur son fond, la glisser vers le bas, ou sa croix. L'écouteur est sur chaque
+// feuille, pas sur le document : l'iPhone n'envoie aucun clic d'un fond que rien n'écoute
+const shutTop = (el) => { const p = panels[panels.length - 1]; if (p?.el === el) p.close(); };
+for (const el of document.querySelectorAll('.vset')) {
+  const sheet = el.querySelector('.sheet');
+  el.addEventListener('click', (e) => { if (e.target === el) shutTop(el); });
+  if (!sheet.querySelector('button[id$="Close"]')) {
+    sheet.querySelector('.grab').insertAdjacentHTML('afterend', '<button type="button" class="icon shut" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>');
+    sheet.querySelector('.shut').addEventListener('click', () => shutTop(el));
+  }
+  let from = null; // le doigt posé, la feuille tout en haut
+  let by = 0;
+  const drop = () => { from = null; by = 0; sheet.style.transform = ''; };
+  sheet.addEventListener('touchstart', (e) => {
+    drop();
+    const inner = e.target.closest('input, textarea, select, [contenteditable]');
+    if (e.touches.length === 1 && !inner && sheet.scrollTop <= 0) from = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!from) return;
+    const dy = e.touches[0].clientY - from.y;
+    if (!by && (dy < 0 || e.touches.length > 1 || Math.abs(e.touches[0].clientX - from.x) > Math.abs(dy))) { from = null; return; } // il défile, ou glisse de côté
+    if (!by && dy < 5) return; // un toucher qui tremble reste un toucher
+    e.preventDefault();
+    by = Math.max(1, dy);
+    sheet.style.transform = `translateY(${by}px)`;
+  }, { passive: false });
+  sheet.addEventListener('touchend', () => { const far = by > 90; drop(); if (far) shutTop(el); });
+  sheet.addEventListener('touchcancel', drop);
+}
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) panels[panels.length - 1]?.close(); });
 // la feuille suit ce que le clavier laisse voir (Safari ne réduit pas la page)
 let fitted = 0;
