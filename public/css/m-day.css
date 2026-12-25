@@ -20,6 +20,10 @@
 .t-more { display: block; min-height: 44px; margin-left: calc(var(--gut) + 14px); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; }
 .dayvoid { padding: 12px 18px 12px calc(var(--gut) + 14px); } .dayvoid p { margin: 4px 0 0; color: var(--fg2); } .dayvoid .c-b { margin-top: 12px; } .dnone { margin: 0; padding: 4px 18px 6px calc(var(--gut) + 14px); color: var(--muted); font-size: 15px; }
 .dsay { display: grid; gap: 8px; padding: 10px 12px; } .dsay .c-say { font-size: 15px; } .dsay .c-b { min-height: 44px; background: var(--card); }
+/* ce que Cortex demande : la phrase et « × », le bouton dessous, large pour le pouce ; les autres pareil */
+.dsay .need { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px 10px; padding: 12px; } .dsay .need > p { grid-area: 1 / 2; padding-top: 1px; } .dsay .need > .c-b { grid-area: 2 / 2 / auto / 4; }
+.dsay .need-x { grid-area: 1 / 3; width: 44px; height: 44px; margin: -10px -8px -10px 0; } .dsay .need-more { min-height: 44px; margin-block: -11px; padding-inline: 4px; }
+.dsay .need ul { grid-area: 3 / 2 / auto / 4; padding: 0; } .dsay .need li { display: grid; gap: 8px; padding: 12px 0; } .dsay .need li:last-child { padding-bottom: 0; }
 .fresh-add { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
 /* ce qui attend : une rangée par chose, un nombre */
 #dayIn .band { padding: 10px 0; background: var(--st-app); } #dayIn .band .gorow:first-child { border-top: 0; }

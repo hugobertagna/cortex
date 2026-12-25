@@ -2,7 +2,7 @@
 // celle de la maquette (mercredi 23 décembre 2026, 10:19, heure de Paris). Tout ce qui écrit : le vrai serveur, de vraies
 // notes et un faux agenda iCloud. Sauté sans Playwright. CORTEX_DAY_SCENE filtre les scènes ; CORTEX_SHOTS = dossier des
 // captures (390 × 844).
-/* global window, document, innerHeight, getComputedStyle, loadDay, Touch, TouchEvent -- dans page.evaluate, côté page */
+/* global window, document, innerHeight, getComputedStyle, loadDay, needs, Touch, TouchEvent -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -94,7 +94,7 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
     if (fix) {
       await m.clock.install({ time: new Date(NOW) });
       await m.route('**/api/dashboard?*', (r) => (m.fix === 'down' ? r.abort() : m.fix === 'hang' ? null : r.fulfill({ json: m.fix })));
-      await m.route('**/api/accounts', (r) => r.fulfill({ json: m.accounts || [] }));
+      await m.route('**/api/health', (r) => { const items = require(repo + '/lib/health').evaluate({ accounts: m.accounts || [] }, Date.parse(NOW)); return r.fulfill({ json: { items, needs: require(repo + '/lib/needs').needsOf(items) } }); });
       for (const p of ['**/api/tasks/*', '**/api/calendar/event', '**/api/school/revisions', '**/api/accounts/sync']) await m.route(p, (r) => { m.sent.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]); return r.fulfill({ json: { ok: true, added: 2, days: ['2026-12-28', '2026-12-30'] } }); });
     }
     await m.goto(url + '/m.html', { waitUntil: 'load' });
@@ -211,18 +211,20 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
     async 'un compte qui ne se met plus à jour'() {
       const m = await open({ fix: DAY() });
       m.accounts = [{ id: 'o', type: 'outlook', label: 'Outlook', relogin: true, lastSync: Date.parse(NOW) - 864e5 }];
-      await m.evaluate(() => loadDay());
-      await says(m, '#day .c-say', /Outlook.*Reconnecte-le.*sur ton PC/);
+      await m.evaluate(() => needs.load());
+      await says(m, '#day .c-say', /« Outlook » attend que tu te reconnectes/);
+      assert.ok(await m.locator('#day .c-say button', { hasText: 'Reconnecter' }).isVisible(), 'le geste se fait d\'ici');
       m.accounts = [{ id: 'g', type: 'gmail', label: 'Gmail', error: 'réseau coupé', lastSync: Date.parse(NOW) - 864e5 }];
-      await m.evaluate(() => loadDay());
+      await m.evaluate(() => needs.load());
       await m.click('#day .c-say button >> text=Réessayer');
       await until(() => m.sent.some(([p, b]) => p === '/api/accounts/sync' && b.id === 'g'), 'la synchro redemandée');
       m.accounts = ['Gmail', 'iCloud', 'Drive'].map((label, i) => ({ id: 'x' + i, type: 'gmail', label, error: 'réseau coupé', lastSync: Date.parse(NOW) - 864e5 }));
-      await m.evaluate(() => loadDay());
+      m.sent.length = 0;
+      await m.evaluate(() => needs.load());
       await says(m, '#day .c-say', /3 comptes ne se mettent plus à jour/);
       assert.strictEqual(await m.locator('#day .c-say').count(), 1, 'une seule ligne');
-      await m.click('#day .c-say button');
-      await m.waitForSelector('#healthBox:not([hidden])');
+      await m.click('#day .c-say button >> text=Réessayer');
+      await until(() => m.sent.filter(([p]) => p === '/api/accounts/sync').length === 3, 'les trois redemandés d\'un seul toucher');
     },
     async 'cocher : tout de suite, puis la note'() {
       const m = await open();

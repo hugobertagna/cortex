@@ -84,3 +84,11 @@
 .nphoto-full { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--scrim); }
 .nphoto-full img { max-width: 100vw; max-height: 100dvh; object-fit: contain; }
 #nphotoClose { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; background: var(--scrim); color: var(--on-scrim); border-color: color-mix(in srgb, var(--on-scrim) 35%, transparent); }
+/* écrire une note (public/m/note-edit.js) : le texte prend toute la place que laisse le clavier */
+#nedit { flex: none; width: 44px; height: 44px; } #nnew { margin-top: 8px; } #nkept .goline { margin-top: 8px; } #nkept small { display: block; color: var(--late); font-size: 14px; font-weight: 400; }
+#writeBox .bar h2 { flex: 1; min-width: 0; } #wSave { flex: none; min-height: 44px; }
+#wSay { flex: 0 1 auto; min-height: 0; overflow-y: auto; } #wSay .c-say { margin: 8px 18px; } #wSay .c-b { min-height: 44px; background: var(--card); } #wSay > .c-say > .c-grow > .c-b { display: flex; margin-top: 8px; }
+.wpick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } #wSay summary { min-height: 44px; display: flex; align-items: center; } #wSay pre { max-height: 30vh; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 var(--sans); }
+#wTitle, #wText { box-sizing: border-box; width: 100%; margin: 0; padding: 14px 18px; border: 0; border-top: 1px solid var(--st-line); border-radius: 0; background: none; color: var(--fg); } #wTitle { flex: none; min-height: 54px; font: 600 19px/1.3 var(--sans); }
+#wText { flex: 1; min-height: 96px; font: 17px/1.55 var(--sans); resize: none; } :is(#wTitle, #wText):focus-visible { outline: none; box-shadow: inset 0 2px 0 var(--accent); } :is(#wTitle, #wText)::placeholder { color: var(--muted); opacity: 1; } :is(#wTitle, #wText):read-only { color: var(--fg2); }
+.wlow { flex: none; display: flex; justify-content: flex-end; padding: 0 14px calc(8px + env(safe-area-inset-bottom)); } .wlow .c-b { min-height: 44px; }
