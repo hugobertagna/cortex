@@ -242,9 +242,10 @@ const posts = (st) => st.seen.filter((s) => s.method === 'POST');
   // ---- lire n'écrit jamais, ni ne synchronise ; une modification : une ligne par son numéro, dans editEntry seulement (test_tricount_line) ; hôte fixe ----
   assert(st.seen.every((s) => (s.method === 'GET' && s.path === '/v1/user/42/registry') || (s.method === 'POST' && s.path === '/v1/session-registry-installation')));
   const src = fs.readFileSync(path.join(repo, 'lib/tricount.js'), 'utf8');
+  const BE = src.split('\n').find((l) => l.includes("_as('PUT'")).trim(); // le membre de l'installation (test_tricount_author)
   assert(!/'PATCH'|console\./.test(src));
-  assert.deepStrictEqual(src.split('\n').filter((l) => l.includes("'PUT'")).map((l) => l.trim().replace(/, bodyOf.*/, '')), [
-    String.raw`['PUT', /^\/v1\/user\/\d+\/registry\/\d+\/registry-entry\/\d+$/],`, "const sure = await this._write(list, 'PUT', `/${number}`"]);
+  assert.deepStrictEqual(src.split('\n').filter((l) => l.includes("'PUT'") && !/isBe[ (]/.test(l)).map((l) => l.trim().replace(/, bodyOf.*/, '')), [
+    String.raw`['PUT', /^\/v1\/user\/\d+\/registry\/\d+$/],`, String.raw`['PUT', /^\/v1\/user\/\d+\/registry\/\d+\/registry-entry\/\d+$/],`, BE, "const sure = await this._write(list, 'PUT', `/${number}`"]);
   for (const f of ['tricount-cards', 'groups', 'group-links']) assert(!/addEntry|editEntry|removeEntry/.test(fs.readFileSync(path.join(repo, `lib/${f}.js`), 'utf8')), 'seul lib/tricount-write.js écrit');
   assert.throws(() => new Tricount({ dir, base: 'https://evil.test' }), /adresse/i);
   assert.strictEqual(new Tricount({ dir: path.join(scratch, 'defaut') }).base, 'https://api.tricount.bunq.com');
