@@ -2,7 +2,7 @@
 // connu reste, même après un redémarrage, sinon aucun nombre pour l'argent ; pourquoi, et le bouton qui répare ; le même nombre sur
 // le PC et le téléphone, et aucun message ni notification pour ça. Et la pastille à la même place sur les trois onglets d'Argent.
 // Fausse banque, faux Mes Dépenses, tout est inventé ; écrans sautés sans Playwright. CORTEX_SHOTS : un dossier pour les captures.
-/* global document, window, MutationObserver, goScreen, readPending, loadDay -- dans page.evaluate, côté page */
+/* global document, window, MutationObserver, pend, goScreen, readPending, loadDay -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -104,6 +104,13 @@ const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d
     const row = (k) => tel.waitForFunction((x) => document.querySelector('[data-pend] .c-num')?.textContent === x, String(k)).catch(async () => { throw new Error(`téléphone : ${await tel.locator('[data-pend]').allInnerTexts()} au lieu de ${k}`); });
     await badge(n); await row(n);
 
+    // la panne dure et tout est relu : la raison reste, et son bouton est le même, pas un autre posé à sa place sous le doigt
+    const stays = async (p, sel, read) => assert.ok(await p.evaluate(async ([q, r]) => {
+      const b = document.querySelector(q);
+      for (let i = 0; i < 3; i++) { await window[r](true); if (!b.isConnected || b.disabled) return false; }
+      return true;
+    }, [sel, read]), `${sel} : refait ou parti alors que la panne dure`);
+
     // la pastille : même place dans les trois onglets d'Argent
     await pc.evaluate(() => goScreen('spend'));
     const at = {};
@@ -124,6 +131,7 @@ const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d
     await pc.click('#moneyTabs [data-mo="account"]');
     await pc.evaluate(() => window.spendReload({ fresh: true }));
     await pc.locator('#spSay [data-sp-do="retry"]').waitFor();
+    await stays(pc, '#spSay [data-sp-do="retry"]', 'spendReload');
     await badge(n);
     await pc.evaluate(() => goScreen('pending'));
     await pc.locator('#pvSay [data-pv-fix="retry"]').waitFor();
@@ -145,13 +153,21 @@ const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d
     await tel.locator('#spPile .c-void').waitFor();
     assert.match(await tel.innerText('#spPile .c-void'), new RegExp(`${n - 1} question`));
 
-    // réparé d'un bouton, sur chacun
-    app.db.down = false;
-    later();
+    await stays(pc, '#pvSay [data-pv-fix="retry"]', 'readPending');
+    await stays(tel, '#pendSay [data-pv-fix="retry"]', 'pendLoad');
+
+    // « Réessayer » relit. Mes Dépenses ne revient qu'une fois le bouton touché : revenue avant, n'importe quelle lecture (celle
+    // que le PC se promet quand Argent voit la panne) retire la raison et son bouton, à juste titre, et il n'y a plus rien à toucher
+    const asked = tel.waitForRequest(/\/api\/bank-cards\?.*fresh=1/);
+    await tel.tap('#pendSay [data-pv-fix="retry"]');
+    await asked;
+    await tel.waitForFunction(() => !pend.loading);
+    assert.strictEqual(await tel.innerText('#pendSay .c-grow'), why, 'toujours en panne : toujours dit');
+    await pc.route(/\/api\/spending\/lots\?fresh=1/, (r) => { app.db.down = false; later(); return r.continue(); });
     await pc.click('#pvSay [data-pv-fix="retry"]');
     await pc.waitForFunction(() => !document.querySelector('#pvSay').innerHTML);
     await badge(n);
-    await tel.tap('#pendSay [data-pv-fix="retry"]');
+    await tel.evaluate(() => window.pendLoad(true));
     await tel.waitForFunction(() => !document.querySelector('#pendSay').innerHTML);
     await tel.locator('#spPile .c-card').waitFor();
 
