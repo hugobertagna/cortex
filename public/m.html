@@ -75,6 +75,8 @@
     <!-- la case (#f) et « Garder la page » (#keep) viennent ici quand l'écran est Notes (drawFrame) -->
     <div id="nbox"></div>
     <button type="button" id="ntoday" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span class="grow">Journal du jour</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+    <button type="button" id="nnew" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="grow">Nouvelle note</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+    <div id="nkept"></div>
     <h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2>
     <div id="nlist" class="nlist"></div>
     <p id="nhelp" class="dnote">La case du haut ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (le texte de la case en devient la légende). Un lien collé garde la page, à lire plus tard.</p>
@@ -90,6 +92,7 @@
     <div class="nbar">
       <button type="button" class="icon" id="nback" title="Retour" aria-label="Retour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
       <div class="nwho"><h2 id="ntitle" tabindex="-1"></h2><small id="nwhere"></small></div>
+      <button type="button" class="icon" id="nedit" aria-label="Modifier" aria-haspopup="dialog" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.2-4.3L15.6 5.3a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1l-9.9 9.9z"/></svg></button>
     </div>
 
     <p id="nrevNote" class="dnote" hidden></p>
@@ -206,6 +209,14 @@
     <form id="rAskForm" class="askb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><input id="rAsk" type="text" aria-label="Dis à l'assistant quoi écrire ou changer" placeholder="Dis quoi écrire ou changer" autocomplete="off" maxlength="2000" enterkeyhint="go"><button type="button" class="icon" id="rAskMic" aria-label="Dicter la consigne"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg></button><button type="submit" class="icon go" id="rWrite" aria-label="Faire écrire par l'assistant" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
   </div>
   <div class="foot" id="rFoot"><span id="rCount" class="rcount" role="status" hidden></span><button type="button" class="c-b" id="rStop" hidden>Annuler</button><button type="button" class="c-b" id="rDraft">Brouillon</button><button type="button" class="c-b main" id="rSend"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span id="rSendText">Envoyer</span></button></div>
+</section>
+<!-- écrire une note (public/m/note-edit.js) -->
+<section id="writeBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="writeTitle">
+  <div class="bar"><button type="button" class="icon" id="wClose" aria-label="Fermer, garder le texte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><h2 id="writeTitle" class="c-cut" tabindex="-1"></h2><button type="button" class="c-b main" id="wSave">Enregistrer</button></div>
+  <div id="wSay" role="status"></div>
+  <input id="wTitle" type="text" aria-label="Titre" placeholder="Titre" autocomplete="off" maxlength="120" enterkeyhint="next">
+  <textarea id="wText" aria-label="Texte de la note" placeholder="Écris ta note"></textarea>
+  <div class="wlow"><button type="button" class="c-b danger" id="wDrop" hidden>Abandonner</button></div>
 </section>
 <div id="boxBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="boxTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="boxTitle">Quelle boîte ?</h2><div id="boxList" class="acts"></div></div></div>
 <div id="moreMail" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="moreMailTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="moreMailTitle" class="c-cut"></h2>
@@ -354,6 +365,7 @@
 <script src="/mail-view.js"></script>
 <script src="/mail-forward.js"></script>
 <script src="/note-view.js"></script>
+<script src="/note-merge.js"></script>
 <script src="/icons.js"></script>
 <script src="/pile.js"></script>
 <script src="/search-view.js"></script>
@@ -399,6 +411,7 @@
 <script src="/m/voice.js"></script>
 <script src="/m/mails.js"></script>
 <script src="/m/reply.js"></script>
+<script src="/m/note-edit.js"></script>
 <script src="/m/settings.js"></script>
 <script src="/m/bank.js"></script>
 <script src="/m/siri.js"></script>
