@@ -163,11 +163,11 @@
       ${foot(`${EDIT}${main(s.replaces ? 'Remplacer' : 'Ajouter')}`)}`;
   }
   // les mails d'un expéditeur, et les prochains, dans un dossier de sa boîte ; ce qui n'y ira pas est dit
+  const ruleTitle = (r) => (r.asked || r.count < 2 ? `Ranger à part les mails de ${r.who} ?` : `${r.who} t'a écrit ${r.count} fois ce mois-ci. ${r.exists ? 'Tout ranger au même endroit ?' : 'Les ranger à part ?'}`);
   function ruleCard({ r }) {
     const n = (x) => `${x} mail${x > 1 ? 's' : ''}`;
     const them = r.domains.length > 1 ? `${r.domains.slice(0, -1).join(', ')} et ${r.domains.at(-1)}` : r.domains[0];
-    const title = r.asked || r.count < 2 ? `Ranger à part les mails de ${r.who} ?` : `${r.who} t'a écrit ${r.count} fois ce mois-ci. ${r.exists ? 'Tout ranger au même endroit ?' : 'Les ranger à part ?'}`;
-    return `${head(title, `${esc(them)}, dans ${esc(r.boxLabel)}`)}
+    return `${head(ruleTitle(r), `${esc(them)}, dans ${esc(r.boxLabel)}`)}
       ${field(r.exists ? 'Dossier (tu l\'as déjà)' : 'Nom du dossier', 'folder', r.folder, 'maxlength="40"')}
       <div class="pv-ex"><p>${r.here ? `<b>${n(r.here)} déjà là</b>${r.examples.length ? ', par exemple :' : ''}` : 'Aucun mail à déplacer : seuls les prochains iront dans ce dossier.'}</p>${r.here && r.examples.length ? `<ul>${r.examples.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>
       <p class="pv-why">Restent dans ta boîte de réception : les codes de connexion, les alertes de sécurité, les réponses à tes mails, ceux dont une carte attend ton accord, et tout mail dont l'expéditeur n'est pas prouvé. Rien n'est supprimé ni marqué comme lu.</p>
@@ -376,7 +376,7 @@
     return { ...p, edited, set(list) { keys = new Set(list.map((it) => it.key)); p.set(list); } };
   }
 
-  const api = { items, money, downHtml, downEmpty, cardHtml, changes, pile, GROUPS, LIMITS };
+  const api = { items, money, downHtml, downEmpty, cardHtml, ruleTitle, changes, pile, GROUPS, LIMITS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexPending = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -37,6 +37,7 @@ if (was?.note && was.under) layers.set('view', { close: () => goScreen('day'), t
 const typed = takeTyped();
 if (typed && !typed.who && screens.has(typed.view)) state.view = typed.view;
 moneyLinked.load();
+ruleLine.load(); // un expéditeur à ranger à part : connu avant d'ouvrir « Mails » (mails.js)
 goScreen(state.view);
 if (was?.note && onScreen().el === notes) openNoteView(was.note, { push: false, absent: was.absent || false });
 sharedLink();
