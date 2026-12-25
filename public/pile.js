@@ -177,8 +177,8 @@
       for (const k of gone) if (!keys.has(k)) gone.delete(k); // gone from the server too: it may come back later
       const was = cur() && String(key(cur()));
       list = next.filter((x) => !gone.has(String(key(x))));
-      if (kept && (Date.now() > kept.until || list.some((x) => key(x) === key(kept.it)))) kept = null;
-      if (kept) list.splice(Math.min(at, list.length), 0, kept.it);
+      if (kept && Date.now() > kept.until) kept = null; // l'avoir vue ne suffit pas : c'est peut-être la liste d'avant, redessinée
+      if (kept && !list.some((x) => same(x, kept.it))) list.splice(Math.min(at, list.length), 0, kept.it);
       const lost = stuck && !busy && !list.some((x) => same(x, stuck.it));
       if (lost) {
         const text = went(stuck.it);
