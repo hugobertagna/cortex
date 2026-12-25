@@ -30,7 +30,7 @@ const day = (ago) => { const d = new Date(NOW - ago * 864e5); return `${d.getFul
 const refused = (status, re) => (e) => { assert.strictEqual(e.status, status, e.message); assert.match(e.message, re); return true; };
 const pay = (ref, shop, amount, ago, more = {}) => op(shop, amount, day(ago), { ref, bookedOn: day(ago), ...more });
 
-// « Tepal » noté deux fois par lui ; world() : puis le réglage allumé, puis un paiement neuf (ref « neuf », 14 €)
+// « Tepal » noté trois fois par lui ; world() : puis le réglage allumé, puis un paiement neuf (ref « neuf », 14 €)
 let n = 0;
 const stops = [];
 async function setup({ mails = [] } = {}) {
@@ -41,7 +41,7 @@ async function setup({ mails = [] } = {}) {
   await client.connect({ url: app.url, key: WRITE });
   const clock = { t: NOW };
   const now = () => clock.t;
-  const bank = fakeBank([pay('a', 'TEPAL', 12, 30), pay('b', 'TEPAL', 18, 20)]);
+  const bank = fakeBank([pay('a', 'TEPAL', 12, 30), pay('c', 'TEPAL', 12.5, 25), pay('b', 'TEPAL', 18, 20)]);
   app.db.shops.push({ word: 'tepal', name: 'Tepal', category: 'Alimentation' });
   const items = new Map(mails.map((m) => [m.id, m]));
   const settings = {};
@@ -65,11 +65,12 @@ async function setup({ mails = [] } = {}) {
   };
   const t = { dir, app, db: app.db, client, clock, bank, settings, start, items, ...start() };
   t.adds = () => t.db.seen.filter((x) => x.method === 'POST' && x.url === '/api/bank').length;
-  t.mine = () => t.db.expenses.filter((e) => e.amount !== 12 && e.amount !== 18);
+  t.mine = () => t.db.expenses.filter((e) => ![12, 12.5, 18].includes(e.amount));
   stops.push(() => { t.stop(); app.server.close(); app.server.closeAllConnections(); });
   await t.box.list();
   await t.box.send('a', { desc: 'Tepal', category: 'Alimentation' });
   await t.box.send('b', { desc: 'Tepal', category: 'Alimentation' });
+  await t.box.send('c', { desc: 'Tepal', category: 'Alimentation' });
   t.on = async (yes = true) => { await t.auto.set(yes); await t.auto.running; };
   return t;
 }
@@ -162,7 +163,7 @@ async function once() {
   await Promise.all([t.auto.tick(), t.auto.tick()]);
   t.auto.again = false;
   await t.auto.tick();
-  assert.deepStrictEqual([t.mine().length, Object.keys(t.db.refs).length], [1, 3]);
+  assert.deepStrictEqual([t.mine().length, Object.keys(t.db.refs).length], [1, 4]);
   // deux Cortex sur les mêmes données, ensemble
   t = await world();
   let two = t.start();
@@ -361,7 +362,7 @@ async function past() {
   const [was, seen] = [files(), t.db.seen.length];
   const r = await t.auto.replay();
   assert.deepStrictEqual([files(), t.db.seen.length], [was, seen], 'rien d\'écrit, rien de demandé à Mes Dépenses');
-  assert.deepStrictEqual(r.lines.map((x) => [x.ref, x.why, x.did.as]), [['a', 'new', 'added'], ['b', 'new', 'added'], ['neuf', 'sure', 'open']]);
+  assert.deepStrictEqual(r.lines.map((x) => [x.ref, x.why, x.did.as]), [['a', 'new', 'added'], ['c', 'new', 'added'], ['b', 'new', 'added'], ['neuf', 'sure', 'open']]);
 }
 
 (async () => {

@@ -40,7 +40,7 @@ const EVIL = '<img src=x onerror="window.piege=1">';
     await auto.set(false);
     await auto._update((s) => { Object.assign(s, { items: {}, stops: {}, count: 0 }); });
     Object.assign(db, { expenses: [], refs: {}, shops: [{ word: 'tepal', name: 'Tepal', category: 'Alimentation' }], fail: null });
-    bank.list = [op('TEPAL', 12, ymd(30), { ref: 'a' + ++n }), op('TEPAL', 18, ymd(20), { ref: 'b' + n })];
+    bank.list = [op('TEPAL', 12, ymd(30), { ref: 'a' + ++n }), op('TEPAL', 12.5, ymd(25), { ref: 'c' + n }), op('TEPAL', 18, ymd(20), { ref: 'b' + n })];
     srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {}, asked: {} };
     srv.bankBox.cache = srv.spending.cache = srv.groups.soon = null;
     await srv.bankBox.list({ fresh: true });
@@ -93,7 +93,7 @@ const EVIL = '<img src=x onerror="window.piege=1">';
     // « Annuler » : retirée, sa carte revient en question ; la liste reste ouverte
     await m.click(`${line} [data-aa-undo="n1${n}"]`);
     await m.waitForFunction((s) => /1 paiement ajouté, 10,60/.test(document.querySelector(s).innerText.replace(/\u00a0/g, ' ')), line);
-    assert.deepStrictEqual([db.expenses.map((e) => e.amount).sort((a, b) => a - b), await m.evaluate((s) => document.querySelector(`${s} details`).open, line)], [[10.6, 12, 18], true]);
+    assert.deepStrictEqual([db.expenses.map((e) => e.amount).sort((a, b) => a - b), await m.evaluate((s) => document.querySelector(`${s} details`).open, line)], [[10.6, 12, 12.5, 18], true]);
     await m.waitForFunction((k) => document.querySelector(`[data-k="b:${k}"] .ac-add, [data-k="b:${k}"] .has-act`) || /14,00/.test(document.querySelector('#spList, #acList').innerText), 'n1' + n);
     const l = await srv.bankBox.list({ fresh: true });
     assert.deepStrictEqual(l.cards.map((c) => c.key), ['n1' + n]);

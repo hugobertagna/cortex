@@ -67,7 +67,7 @@
   function mount(box, host) {
     if (box.firstChild) return load(host);
     box.classList.add('as-box');
-    box.innerHTML = '<label class="as-row"><span class="c-grow"><b>Ajouter tout seul les paiements sûrs</b><small>Un paiement par carte, dans un magasin que tu as déjà noté deux fois, toujours dans la même catégorie, jamais partagé, pour un montant habituel. Au moindre doute, Cortex te demande. Tout s\'annule.</small></span><input type="checkbox" class="c-sw" role="switch" data-aa-on disabled></label><div class="as-report"></div>';
+    box.innerHTML = '<label class="as-row"><span class="c-grow"><b>Ajouter tout seul les paiements sûrs</b><small>Un paiement par carte, dans un magasin que tu as déjà noté trois fois, toujours dans la même catégorie, jamais partagé, pour un montant habituel. Au moindre doute, Cortex te demande. Tout s\'annule.</small></span><input type="checkbox" class="c-sw" role="switch" data-aa-on disabled></label><div class="as-report"></div>';
     const m = { host, sw: box.querySelector('[data-aa-on]'), out: box.querySelector('.as-report') };
     m.sw.addEventListener('change', async () => {
       m.sw.disabled = true;
