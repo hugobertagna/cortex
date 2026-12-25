@@ -1,11 +1,11 @@
 // « Ajouter au Tricount » : une dépense qu'il a payée, écrite dans un de ses tricounts au clic (POST /api/tricount/write,
 // lib/tricount-write.js). La même fenêtre sur le PC (public/app/tricount.js) et le téléphone (public/m/tricount.js) ; styles
-// dans public/css/tricount.css. Partagé avec le serveur et les tests par require : split, fold, lastOf, ratio, readPart, readCents.
+// dans public/css/tricount.css. Partagé avec le serveur et les tests par require : split, fold, stemOf, lastOf, ratio, readPart, readCents.
 // - Ouverte par tout bouton [data-tri-add="bank:<réf>" | "spend:<id>" | "due:<clé>"] ; `button(from)` le dessine. Déjà ajoutée :
 //   `spot` montre à sa place « Dans « … » », « Voir » et « Annuler l'ajout » ([data-tri-undo]).
 // - Pour qui : parts égales, en parts (1, 2, ½) ou en montants, qui doivent tomber juste au centime. Ce que l'écran montre part
 //   tel quel (`shares`, en centimes), et ce que Tricount a gardé est comparé part par part.
-// - Remplie d'après la dernière dépense du même nom dans ce tricount ; un résumé, puis un seul bouton. Entrée n'envoie jamais.
+// - Remplie d'après la dernière dépense du même nom dans ce tricount, au mois près, et elle le dit ; un résumé, puis un seul bouton. Entrée n'envoie jamais.
 // - Une ligne qui ressemble est montrée d'abord. « Annuler » retire la ligne ajoutée, et elle seule.
 // - Titres et noms viennent d'autres personnes : toujours échappés.
 (function (root) {
@@ -21,8 +21,17 @@
     for (const x of [...parts].sort((a, b) => (Math.abs(b.rest - a.rest) < 1e-9 ? a.i - b.i : b.rest - a.rest))) if (left > 0) { x.c++; left--; }
     return Object.fromEntries(parts.map((x) => [x.u, x.c]));
   }
-  /** La dernière dépense de ce nom (names : la plus récente d'abord) */
-  const lastOf = (names, desc) => { const f = fold(desc); return (f && names.find((n) => fold(n.desc) === f)) || null; };
+  const MONTHS = new Set('janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' '));
+  /** Le nom sans mois ni année (« Abonnement septembre 2026 » → « abonnement »), pour comparer ; un nom qui n'est que cela reste entier */
+  const stemOf = (desc) => fold(desc).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !MONTHS.has(w) && !/^20\d\d$/.test(w)).join(' ') || fold(desc);
+  const dated = (desc) => fold(desc).split(/[^\p{L}\p{N}]+/u).some((w) => MONTHS.has(w) || /^20\d\d$/.test(w));
+  /** La dernière dépense de ce nom (names : la plus récente d'abord) ; sinon, ou si le nom dit son mois, la dernière du même nom à un autre mois */
+  const lastOf = (names, desc) => {
+    const f = fold(desc);
+    if (!f) return null;
+    const s = stemOf(desc);
+    return (!dated(desc) && names.find((n) => fold(n.desc) === f)) || names.find((n) => stemOf(n.desc) === s) || null;
+  };
   /** Des centimes → les parts entières les plus simples qui les redonnent (6 € et 3 € → 2 et 1), 12 parts au plus ; sinon null */
   function ratio(shares) {
     const who = Object.keys(shares).filter((u) => shares[u] > 0);
@@ -50,7 +59,7 @@
     if (!t) return 0;
     return /^\d{1,7}(?:[.,]\d{1,2})?$/.test(t) ? Math.round(Number(t.replace(',', '.')) * 100) : null;
   }
-  if (typeof module === 'object' && module.exports) { module.exports = { split, fold, lastOf, ratio, readPart, readCents }; return; }
+  if (typeof module === 'object' && module.exports) { module.exports = { split, fold, stemOf, lastOf, ratio, readPart, readCents }; return; }
 
   const { esc, euro } = root.CortexSpending;
   const { icon } = root.CortexIcons;
@@ -180,7 +189,13 @@
       const l = list();
       const part = shares();
       return `<p>Dans « ${esc(l.title)} » : <b>${esc(st.v.desc.trim())}</b>, <b>${esc(eur(amount()))}</b>, payé par toi le ${esc(dayFr(st.v.date))}.</p>
-        <p>${oweHtml(part, l)}</p>`;
+        <p>${amongHtml(part, l)}${oweHtml(part, l)}</p>`;
+    }
+    // à trois ou plus : entre combien, juste au-dessus du bouton
+    function amongHtml(part, l) {
+      const n = l.members.filter((m) => part[m.uuid]).length;
+      const all = l.members.length;
+      return all < 3 || n < 2 ? '' : `<b>Partagé entre ${n === all ? `les ${n}` : `${n} personnes sur ${all}`}.</b> `;
     }
     function oweHtml(part, l) {
       const owe = l.members.filter((m) => m.uuid !== l.me && part[m.uuid]);
@@ -213,6 +228,7 @@
       const { v } = st;
       const others = people().filter((u) => u !== l.me);
       const last = v.own ? lastTime() : null;
+      const n = (shares) => { const c = Object.keys(shares).length; return `${c} personne${c > 1 ? 's' : ''}`; };
       const field = (kind, u, value, label, more = '') => `<input class="c-in" name="${kind}:${esc(u)}" inputmode="${kind === 'euros' ? 'decimal' : 'text'}" maxlength="12" value="${esc(value ?? '')}" placeholder="0" aria-label="${label} ${esc(nameOf(u, l))}"${more}>`;
       const row = (m) => {
         const who = `<span class="c-grow">${m.uuid === l.me ? 'Toi' : esc(m.name)}</span>`;
@@ -223,7 +239,7 @@
       };
       return `<fieldset class="ta-who"><legend>Pour qui</legend>
         <div class="ta-modes" role="group" aria-label="Comment partager">${[['even', 'Parts égales'], ['parts', 'En parts'], ['euros', 'En montants']].map(([k, t]) => `<button type="button" class="c-chip" data-ta-mode="${k}" aria-pressed="${v.mode === k}">${t}</button>`).join('')}</div>
-        ${v.like && !v.own ? `<p class="ta-hint">Comme « ${esc(v.like.desc)} » du ${esc(dayFr(v.like.date))}.</p>` : ''}
+        ${v.like && !v.own ? `<p class="ta-hint">Comme « ${esc(v.like.desc)} » du ${esc(dayFr(v.like.date))} : ${n(v.like.shares)}.</p>` : ''}
         ${l.members.map(row).join('')}
         ${v.mode === 'euros' ? '<div class="ta-rest" aria-live="polite"></div>' : ''}
         <div class="c-chips ta-short">${v.mode === 'even' && others.length <= 6 ? others.map((u) => `<button type="button" class="c-chip" data-ta-all="${esc(u)}">Tout pour ${esc(nameOf(u, l))}</button>`).join('') : ''}${last ? `<button type="button" class="c-chip" data-ta="last">Comme « ${esc(last.desc)} » du ${esc(dayFr(last.date))}</button>` : ''}</div></fieldset>`;

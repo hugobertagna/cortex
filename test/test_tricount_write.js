@@ -25,6 +25,17 @@ const code = async (p) => { try { await p; } catch (e) { return e; } throw new E
   for (let t = 1; t < 400; t += 7) assert.strictEqual(Object.values(split(t, { a: 3, b: 7, c: 11 }, ['a', 'b', 'c'])).reduce((x, y) => x + y, 0), t);
   assert.strictEqual(lastOf([{ desc: 'Loyer  Été' }], 'loyer ete').desc, 'Loyer  Été');
   assert.strictEqual(lastOf([{ desc: 'Loyer' }], ''), null);
+  {
+    // le même abonnement, un autre mois : la plus récente ; sans mois dedans, le nom exact d'abord
+    const of = (desc, ...past) => lastOf(past.map((d) => ({ desc: d })), desc)?.desc;
+    assert.strictEqual(of('Musique décembre', 'Pizza', 'Musique novembre', 'Musique octobre'), 'Musique novembre');
+    assert.strictEqual(of('Musique Janvier 2027', 'musique décembre 2026'), 'musique décembre 2026');
+    assert.strictEqual(of('Musique décembre', 'Musique novembre', 'Musique décembre'), 'Musique novembre', 'pas celle d\'il y a un an');
+    assert.strictEqual(of('Musique', 'Musique novembre'), 'Musique novembre');
+    assert.strictEqual(of('Musique', 'Musique novembre', 'Musique'), 'Musique');
+    assert.strictEqual(of('Musique décembre', 'Musique famille novembre', 'Novembre', 'Pizza décembre'), undefined, 'un autre nom');
+    assert.strictEqual(of('décembre', 'novembre', 'Musique novembre'), undefined, 'un nom qui n\'est qu\'un mois');
+  }
   assert.deepStrictEqual(ratio({ a: 600, b: 300 }), { a: 2, b: 1 });
   assert.deepStrictEqual(ratio({ a: 667, b: 333 }), { a: 2, b: 1 }, 'au centime près');
   assert.deepStrictEqual(ratio({ a: 500, b: 0 }), { a: 1 });
@@ -64,6 +75,10 @@ const code = async (p) => { try { await p; } catch (e) { return e; } throw new E
   assert.deepStrictEqual(f.lists[0].names.find((x) => x.desc === 'Pizza').shares, { 'm-bob': 1000, 'm-moi': 1000 });
   assert.deepStrictEqual(f.done, []);
   assert.strictEqual((await code(w.form('spend:E2'))).status, 400, 'une rentrée d\'argent');
+  // un autre mois : le tricount est reconnu, le nom reste celui de la dépense
+  spending.expenses.push({ id: 'E4', desc: 'Pizza décembre', amount: 21.24, date: '2026-12-23', category: 'Loisirs' });
+  const f4 = await w.form('spend:E4');
+  assert.deepStrictEqual([f4.draft.list, f4.draft.desc], [l.id, 'Pizza décembre']);
   assert.strictEqual((await code(w.form(''))).status, 400);
   assert.strictEqual((await code(w.form('spend:rien'))).status, 404);
   assert.strictEqual(writes(), 0);
