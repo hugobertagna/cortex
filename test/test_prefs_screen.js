@@ -224,7 +224,7 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
       accounts = [...sane, ill];
       // la réponse est celle de l'essai : la vraie dépend de la machine (sans Claude Code, aucune ligne)
       let items = [];
-      await page.route(/\/api\/health$/, (r) => json(r, { owner: false, items }));
+      await page.route(/\/api\/health$/, (r) => json(r, { owner: false, items, needs: [] }));
       await page.evaluate(() => openHealth());
       assert.match(await page.innerText('#healthList'), /Rien à surveiller/, 'rien à montrer : dit clairement');
       items = [{ id: 'account:o1', label: 'Outlook école', level: 'bad', text: 'x', action: 'reconnect' }];
