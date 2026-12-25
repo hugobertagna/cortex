@@ -198,7 +198,7 @@ const world = () => [
     await kept('retour');
     bank.list.push(op('TEPAL', 5, ymd(0), { ref: 'neuve' }));
     await m.evaluate(() => (typeof pendLoad === 'function' ? pendLoad(true) : spendReload({ fresh: true })));
-    await m.waitForFunction(() => / sur 7$/.test(document.querySelector('#spPile [data-n]').textContent)); // la pizza est dans le lot « À relier »
+    await m.waitForFunction(() => / sur 8$/.test(document.querySelector('#spPile [data-n]').textContent)); // sept cartes, et le lot « À relier » de la pizza
     await kept('liste relue');
     // tapée puis « Ajouter » tout de suite, réponse lente : la phrase est lue avant l'envoi
     await go('oscar');
