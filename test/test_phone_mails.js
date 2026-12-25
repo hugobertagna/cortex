@@ -168,7 +168,7 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file, fi
       await m.route('**/api/health', (r) => r.fulfill({ json: { items, needs: require(repo + '/lib/needs').needsOf(items) } }));
       await m.click('#mails [data-mretry]');
       await m.evaluate(() => needs.load());
-      await says(m, '#mails', /« Outlook » attend que tu te reconnectes\. ?Reconnecter/);
+      await says(m, '#mails', /« Outlook » attend que tu te reconnectes\.\s*Reconnecter/);
       await snap(m, 'etat-erreur');
     },
     async 'lire : plein écran, Retour, depuis Notes aussi'() {
