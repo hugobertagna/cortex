@@ -1068,12 +1068,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
           const alerts = new (require('./lib/health').AlertMemory)(path.join(dataDir(VAULT_DIR), 'health-alerts.json'));
+          const { needsOf, noticeOf } = require('./lib/needs');
+          shared.alerts = alerts;
           setInterval(async () => {
             if (masterKey && !masterKey.unlocked) return;
             try {
-              for (const i of alerts.check(await require('./lib/routes/health').collect(shared))) {
-                notify({ title: 'Cortex a besoin de toi', body: `${i.label} : ${i.text}`, url: '/m.html#sante', tag: 'health:' + i.id });
-              }
+              const items = await require('./lib/routes/health').collect(shared);
+              const notice = noticeOf(alerts.check(items), needsOf(items, (i) => alerts.lasts(i)));
+              if (notice) notify(notice);
             } catch (e) { console.error('santé :', e.message); }
           }, 10 * 60e3).unref();
         }
