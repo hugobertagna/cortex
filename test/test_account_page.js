@@ -75,6 +75,10 @@ function world() {
 // un groupe inventé : le gîte de Lina, à quatre
 const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', people: 4, total: 212, myShare: 53, already: 0, why: 'Le motif du virement parle du gîte.' } : null);
 
+// un cadeau payé en entier pour Zoé, noté dans un Tricount inventé
+const GIFT = op('LA BELLE HISTOIRE', 26, ymd(1), { ref: 'gift' });
+const forZoe = (o) => (o.ref === 'gift' ? { id: 't:x', kind: 'tricount', sure: true, name: 'Anniversaire', line: 'Livre', people: 1, total: 26, myShare: 0, already: 0, part: 0, why: '« Livre » y est noté.', others: { to: 'Zoé', list: 'Anniversaire', line: 'Livre' } } : hint(o));
+
 (async () => {
   let pw = null;
   let browser = null;
@@ -98,7 +102,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     Object.assign(bank, { state: 'ok', error: null, fail: null, list: w.ops, waits: w.waits || [], more: [], lastRead: Date.now() - 60e3, until: Date.now() + 90 * 864e5, readsLeft: 2 });
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     Object.assign(app.db, { categories: [...app.db.categories.filter((c) => c.name !== INSIDE), { id: 'c9', name: INSIDE, icon: '🔁', color: '#888', budget: null }], expenses: w.expenses, shops: w.shops, refs: {}, fail: null, bank: true, seen: [] });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {}, asked: {} };
     srv.bankBox.hintFor = hint;
     srv.bankBox._forget?.();
     await srv.spending.list({ fresh: true });
@@ -772,6 +776,27 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await m.waitForTimeout(1200);
       assert.strictEqual(app.db.expenses.length, k + 2);
       if (await m.isVisible('#pendBox')) assert.match(await m.innerText('#spPile .c-card'), /Orline : ajoutée/);
+      await m.context().close();
+    }
+
+    // ---------- payée pour quelqu'un d'autre : aucune question, mais elle se lit, et s'ajoute quand même ----------
+    for (const scheme of ['light', 'dark']) for (const phone of [false, true]) {
+      const w = world();
+      await reset({ ops: [GIFT, ...w.ops.filter((o) => o.ref === 'bar')], expenses: [] });
+      srv.bankBox.hintFor = forZoe;
+      m = await (phone ? openPhone(scheme) : open(scheme));
+      const at3 = (sel) => m.locator(`${phone ? '#acList' : '#spList'} ${sel}`);
+      assert.match(plain(await at3('[data-k="b:gift"]').innerText()).replace(/\s+/g, ' '), /La Belle Histoire Payé pour Zoé −26,00 €$/i);
+      assert.deepStrictEqual([await at3('[data-ac-add="b:gift"]').count(), await at3('[data-ac-add="b:bar"]').count()], [0, 1], 'rien à répondre pour elle');
+      await snap(m, '8-pour-zoe');
+      await at3('[data-k="b:gift"]').click();
+      const seen = m.locator('[data-ac-seen="gift"]');
+      assert.match(plain(await seen.innerText()), /Payé pour Zoé[\s\S]*« Livre », dans le Tricount « Anniversaire »[\s\S]*sorti de ton compte[\s\S]*ta part est de 0 €/);
+      await m.waitForTimeout(300);
+      await snap(m, '8b-pour-zoe-ouverte');
+      await seen.locator('[data-ac-do="again"]').click();
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'gift');
+      assert.strictEqual(app.db.expenses.length, 0, 'sa carte seulement : rien n\'est parti');
       await m.context().close();
     }
 

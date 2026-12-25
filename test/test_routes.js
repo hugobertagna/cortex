@@ -134,6 +134,7 @@ const REFUSED = [
   ['POST', '/api/spending/ignore', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/unignore', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/same', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/unsame', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/read', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/rescan', {}, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['GET', '/api/spending/batch', null, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],

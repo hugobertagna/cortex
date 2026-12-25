@@ -297,6 +297,15 @@ function hints() {
   // un autre achat, payé par une amie : ma part du groupe est plus grande, pas celle de cette opération
   h = hintOf(solde, [boat({ costs: [...boat().costs, { id: 'c2', label: 'Courses', total: 50000, by: 'p0' }] })], w);
   eq([h.myShare, h.already, h.part], [300, 0, 200]);
+  // payée en entier pour une amie : dit quand il a mis ce paiement dans le groupe, jamais pour une ressemblance ni avec une part à lui
+  const forAna = { lists: [list('T1', 'Voyage', [{ uuid: 'a', desc: 'Location', amount: 600, date: '2026-07-20', payer: 'moi', shares: { u0: 600 } }])], ops: [solde], expenses: [] };
+  const trip = (o) => group({ lists: { T1: { all: true } }, who: WHO, ...o });
+  const put = { links: { 'b:s': { pay: 't:T1:a' } } };
+  eq(hintOf(solde, [trip(put)], forAna).others, { to: 'Ana', list: '', line: 'Location' });
+  h = hintOf(solde, [trip()], forAna);
+  eq([h.id, h.others], ['g1', undefined], 'seulement probable');
+  forAna.lists[0].entries[0].shares = { moi: 300, u0: 300 };
+  eq(hintOf(solde, [trip(put)], forAna).others, undefined);
   eq(hintOf(solde, [boat({ settled: 1 })], w), null, 'un groupe réglé ne propose plus rien');
   eq(hintOf(op('x', 'ACHAT CB BOULANGERIE', -12, '2026-07-20'), [boat()], w), null);
   eq(hintOf(solde, [boat(), boat({ id: 'g2', name: 'Voile' })], w), null, 'deux groupes possibles : aucun');

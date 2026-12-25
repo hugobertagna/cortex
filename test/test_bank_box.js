@@ -50,6 +50,18 @@ async function setup({ mails = [], ops = [], shops = [], expenses = [], events =
 }
 const refused = (status, re) => (e) => { assert.strictEqual(e.status, status, e.message); if (re) assert.match(e.message, re); return true; };
 
+// payée en entier pour quelqu'un d'autre : sans question, sauf s'il en reste une autre sur sa carte (quel mail va avec ?)
+async function paidForOther() {
+  const others = { to: 'Ana', list: 'Voyage', line: 'Cadeau' };
+  for (const [mails, want] of [[[], []], [[bill('Velta', 31.42, 4), bill('Mirvo', 31.42, 4)], ['x']]]) {
+    const t = await setup({ ops: [op('ZEPHYR', 31.42, ymd(4), { ref: 'x' })], mails });
+    t.box.hintFor = () => ({ id: 't:a', kind: 'tricount', sure: true, name: 'Voyage', total: 31.42, myShare: 0, already: 0, part: 0, others });
+    const l = await t.box.list();
+    assert.deepStrictEqual([l.cards.map((c) => c.key), l.rows[0].state], [want, want.length ? 'new' : 'others']);
+    if (want.length) assert.strictEqual(l.cards[0].bank.mail.maybe.length, 2);
+    t.stop();
+  }
+}
 // en cours : montrée, jamais envoyée, jamais comptée ; ce que la banque disait il y a trois jours n'est plus « en cours »
 async function waits() {
   const t = await setup({ ops: [op('BAR DU COIN', 7.5, ymd(2))] });
@@ -788,6 +800,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [waits, firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, refundsNoted, account, inside, many, sending, lateAnswer, troubles, batch, batchReasons, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [waits, paidForOther, firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, refundsNoted, account, inside, many, sending, lateAnswer, troubles, batch, batchReasons, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

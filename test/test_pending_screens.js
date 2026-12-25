@@ -179,6 +179,12 @@ async function onScreen() {
       await page.click(SP + '[data-sp-same="y"]');
       await said(SP, /rien n'est parti/);
       assert.deepStrictEqual(last(), ['/api/spending/same', { key: 'l', remoteId: 'y' }]);
+      // « Annuler » tout de suite : la carte revient, et elle se répond de nouveau
+      await page.click(SP + '[data-undo]:visible');
+      await wait(async () => (await page.locator(SP + '[data-sp-same="y"]').count()) === 1, 'la carte est revenue');
+      assert.deepStrictEqual(last(), ['/api/spending/unsame', { key: 'l' }]);
+      await page.click(SP + '[data-sp-same="y"]');
+      await said(SP, /rien n'est parti/);
 
       // les pannes : rien parti, on ne sait pas, déjà traitée ailleurs
       await go('m:f');
