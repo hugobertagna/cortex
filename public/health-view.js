@@ -81,14 +81,16 @@
   // le même message sur les deux écrans. host : { get, post, act: { reconnect, renew, bank, claude, money, pcs, see }, skip,
   // elsewhere, error, changed } ; ce qui se refait d'ici (sync, retry) se fait ici
   function mount(host) {
-    const st = { needs: [], open: false, seq: 0, timer: null, read: 0 };
+    const st = { needs: [], open: false, seq: 0, lost: 0, held: null, timer: null, read: 0 };
     const { skip = [], elsewhere = '' } = host;
     async function load() {
       clearTimeout(st.timer);
       const seq = ++st.seq;
-      let r;
-      try { r = await host.get('/api/health'); } catch { return st.needs; } // Cortex ne répond pas : dit ailleurs, ce qui est montré reste
-      if (seq === st.seq) set(r.needs);
+      let r = null;
+      try { r = await host.get('/api/health'); } catch { st.lost = seq; } // Cortex ne répond pas : dit ailleurs, ce qui est montré reste
+      if (r && !(st.held?.seq > seq)) st.held = { seq, needs: r.needs, shown: false };
+      // la dernière demandée fait foi ; si elle s'est perdue, la plus récente des autres : une panne lue n'est jamais jetée
+      if (st.held && !st.held.shown && (st.held.seq === st.seq || st.lost === st.seq)) { st.held.shown = true; set(st.held.needs); }
       return st.needs;
     }
     function set(needs) {
