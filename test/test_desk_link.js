@@ -56,7 +56,9 @@ async function said() {
   let n = 0;
   const ask = async (context, more = 'Planity me demande de me connecter, touche la carte.') => {
     const chatId = 'csite0000' + ++n;
-    M.script([[{ name: 'prepare_action', input: { type: 'site_login', site: 'Planity', url: URL_IN, reason: 'Voir tes rendez-vous' } }], more]);
+    // seul le compte Claude a le navigateur : la carte passe par la même porte que mcp.js, pendant que le modèle travaille
+    const login = () => { srv.vault.assistantActions.propose(chatId, { type: 'site_login', site: 'Planity', url: URL_IN, reason: 'Voir tes rendez-vous' }).catch((e) => console.error(e)); return {}; };
+    M.script([[{ name: 'list_tasks', input: login }], more]);
     const r = await fetch(srv.url + '/api/ai/chat', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId, text: 'Regarde mes rendez-vous sur Planity', said: true, ...(context ? { context } : {}) }) });
     const evs = (await r.text()).split('\n\n').filter((x) => x.startsWith('data: ')).map((x) => JSON.parse(x.slice(6)));
     const cards = (await (await fetch(srv.url + '/api/actions?chat=' + chatId)).json()).actions;
