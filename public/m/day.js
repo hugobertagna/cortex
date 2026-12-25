@@ -16,7 +16,7 @@ registerScreen('day', {
   again: () => day.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }),
 });
 // data : la dernière journée lue, gardée à l'écran quand Cortex ne répond plus ; rows, events : ce que montre l'écran
-const dv = { data: null, td: '', at: 0, error: null, seq: 0, read: null, accounts: [], money: null, pending: null, rows: [], html: '', entered: false, allLate: false, all: new Set(), hidden: new Set(), held: 0, skipped: false };
+const dv = { data: null, td: '', at: 0, error: null, seq: 0, read: null, money: null, pending: null, rows: [], html: '', entered: false, allLate: false, all: new Set(), hidden: new Set(), held: 0, skipped: false };
 const lessonsOpen = new Set(); // les jours dont les cours sont montrés un par un
 const hueOf = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const hm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -105,15 +105,15 @@ const WEEKLY = goRow('today', 'Bilan de la semaine', 'Ce que tu as fait, ce qui 
 
 // ---------- ce qui ne va pas : une phrase, une cause, un geste ----------
 const sayLine = (html, button = '', bad = true) => `<div class="c-say${bad ? ' bad' : ''}" role="status">${DI('warn')}<div class="grow">${html}</div>${button}</div>`;
-// un compte qui ne se met plus à jour (public/errors.js) ; une connexion ou un mot de passe se redonne sur le PC
-function troubleHtml() {
-  const list = window.CortexErrors.troubles(dv.accounts);
-  if (!list.length) return '';
-  if (list.length > 1) return sayLine(`<b>${list.length} comptes ne se mettent plus à jour</b> : ${esc(listed(list.map((t) => t.label)))}.`, '<button type="button" class="c-b" data-health>Voir</button>', false);
-  const [t] = list;
-  return t.action === 'sync' ? sayLine(`<b>${esc(t.label)}</b> ${esc(t.text)}`, `<button type="button" class="c-b" data-sync="${esc(t.id)}">Réessayer</button>`, false)
-    : sayLine(`<b>${esc(t.label)}</b> ${esc(t.text)} Ça se fait dans Cortex sur ton PC.`, '', false);
-}
+// ce que Cortex demande (public/health-view.js, lib/needs.js) : le plus grave, son bouton, les autres repliées. Une connexion,
+// un mot de passe ou une clé se redonnent sur la page complète, ouverte droit sur ce geste
+const onFullPage = (id) => { try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ } location.href = '/#reparer=' + encodeURIComponent(id); };
+const needs = window.CortexHealth.mount({
+  get: getJson, post, error: (e) => toast(said(e).message, 5000),
+  skip: ['claude'], elsewhere: 'Ça se fait depuis ton PC, dans le panneau de l\'assistant.',
+  act: { reconnect: (a, id) => onFullPage(id), renew: (a, id) => onFullPage(id), money: (a, id) => onFullPage(id), pcs: (a, id) => onFullPage(id), bank: () => bankOpen(), see: () => healthOpen() },
+  changed: () => { if (state.view === 'day' && dv.data) drawDay(); },
+});
 function dayErrorHtml() {
   if (!dv.error) return '';
   const min = Math.round((Date.now() - dv.at) / 6e4);
@@ -147,7 +147,7 @@ function drawDay({ tick = false } = {}) {
   const events = (d.events || []).filter((e) => eventDays(e).includes(td));
   $('#sub').innerHTML = subHtml(d, late, due, events, now);
 
-  let html = dayErrorHtml() + troubleHtml();
+  let html = dayErrorHtml() || needs.html(); // Cortex ne répond pas : rien d'autre ne se répare d'ici
   if (html) html = `<div class="dsay">${html}</div>`;
   if (window.CortexWelcome.shown(d)) { // la toute première ouverture
     paintDay(html + `<section id="welcome" class="welcome" aria-label="Pour commencer">${window.CortexWelcome.html(DAY_WAYS)}</section>`);
@@ -269,8 +269,8 @@ function loadDay() { return (dv.read = readDay()); }
 async function readDay() {
   const seq = ++dv.seq;
   const td = T.ymd(new Date());
-  const more = Promise.all([quiet('/api/accounts', []), quiet('/api/pending', dv.pending)]).then(([accounts, pending]) => {
-    if (seq === dv.seq) Object.assign(dv, { accounts, pending });
+  const more = Promise.all([needs.fresh(60e3), quiet('/api/pending', dv.pending)]).then(([, pending]) => {
+    if (seq === dv.seq) dv.pending = pending;
   });
   try {
     const data = await getJson('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
@@ -345,7 +345,7 @@ async function tickTask(t, on) {
   loadDay();
 }
 day.addEventListener('change', (e) => { const t = e.target.matches('.trow .c-ck') && dv.rows[e.target.closest('.trow').dataset.i]; if (t) tickTask(t, e.target.checked); });
-day.addEventListener('click', async (e) => {
+day.addEventListener('click', (e) => {
   const on = (sel) => e.target.closest(sel);
   const way = on('[data-w]');
   if (way) { welcomeGo(way.dataset.w); return; }
@@ -361,14 +361,8 @@ day.addEventListener('click', async (e) => {
   if (on('[data-retry]')) { on('[data-retry]').disabled = true; dv.html = ''; loadDay(); return; }
   if (on('[data-review]')) { const f = dv.data.flashcards; const [k] = f.decks; if (f.decks.length === 1) openReview(k.key, k.name); else openReview(null, ''); return; }
   if (on('[data-cal]')) { calOpen(); return; }
-  if (on('[data-health]')) { healthOpen(); return; }
+  if (needs.click(e)) return;
   if (on('[data-weekly]')) { showWeekly(on('[data-weekly]')); return; }
-  const s = on('[data-sync]');
-  if (s) {
-    s.disabled = true;
-    s.textContent = 'Un instant…';
-    try { await post('/api/accounts/sync', { id: s.dataset.sync }); } catch (err) { toast(said(err).message, 5000); s.disabled = false; s.textContent = 'Réessayer'; }
-  }
 });
 
 // « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note

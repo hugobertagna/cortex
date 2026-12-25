@@ -932,57 +932,19 @@
   }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.visible) load(); });
 
-  // ---------- accounts that no longer update (public/errors.js troubles): what happened and the button that repairs ----------
-  // « × » hides a line until its problem changes (kept in the page's storage); the dot on « Réglages » stays
-  const HIDDEN = 'cortexHealthHidden';
-  const hiddenLines = () => { try { return JSON.parse(localStorage.getItem(HIDDEN) || '{}'); } catch { return {}; } };
-  const REPAIR = { reconnect: 'Reconnecter', sync: 'Réessayer' };
-  const HIDE_BTN = (what) => `<button type="button" class="icon-btn small dh-hide" data-dh="hide" title="${what}" aria-label="${what}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
-  let troubles = [];
-  function renderHealth() {
+  // ---------- ce que Cortex demande (public/health-view.js, lib/needs.js) : le plus grave, son bouton, les autres repliées ----------
+  let needHtml = '';
+  function renderNeeds() {
     const box = $('#dashHealth');
-    const hidden = hiddenLines();
-    const shown = troubles.filter((t) => hidden[t.id] !== t.key);
-    st.health = shown;
-    box.hidden = !shown.length;
-    if (shown.length > 1) { // several accounts: one line, « Mails et agendas » to see them, « × » hides them all
-      box.innerHTML = `<div class="dh-row" data-aid="*"><span class="dh-dot" aria-hidden="true"></span>`
-        + `<p class="dh-text"><b>${shown.length} comptes</b> ne se mettent plus à jour</p>`
-        + `<div class="dh-acts"><button type="button" class="link-btn small" data-dh="open">Mails et agendas</button>${HIDE_BTN('Masquer ces avertissements')}</div></div>`;
-      return;
-    }
-    box.innerHTML = shown.map((t) => {
-      const label = t.action === 'renew' ? (t.type === 'ics' ? 'Changer le lien' : 'Changer le mot de passe') : REPAIR[t.action];
-      return `<div class="dh-row" data-aid="${esc(t.id)}"><span class="dh-dot" aria-hidden="true"></span>`
-        + `<p class="dh-text"><b>${esc(t.label)}</b> ${esc(t.text)}</p>`
-        + `<div class="dh-acts"><button type="button" class="dh-go" data-dh="${esc(t.action)}">${esc(label)}</button>`
-        + `<button type="button" class="link-btn small" data-dh="open">Mails et agendas</button>`
-        + `${HIDE_BTN('Masquer cet avertissement')}</div></div>`;
-    }).join('');
+    const html = cortexNeeds.html(); // public/app/health.js
+    if (html === needHtml) return;
+    needHtml = html;
+    const key = box.contains(document.activeElement) ? ['need', 'needMore', 'needHide'].find((k) => k in document.activeElement.dataset) : null;
+    box.innerHTML = html;
+    box.hidden = !html;
+    if (key) (box.querySelector(key === 'needMore' ? '[data-need-more]' : '.c-b') || $('#dashInput')).focus({ preventScroll: true }); // redessiné : le clavier reste là
   }
-  $('#dashHealth').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-dh]');
-    if (!b) return;
-    const id = b.closest('[data-aid]').dataset.aid;
-    const t = troubles.find((x) => x.id === id);
-    const act = b.dataset.dh;
-    if (act === 'reconnect') return reconnectAccount(id);
-    if (act === 'renew') return renewAccount(id);
-    if (act === 'open') return openAccounts();
-    if (act === 'hide') {
-      // one entry per account, replaced at each « × »: an old one cannot match again (its key holds the last good
-      // sync), and an account being synced (out of troubles for a moment) keeps its line hidden
-      const h = { ...hiddenLines() };
-      for (const x of id === '*' ? st.health : [t]) if (x) h[x.id] = x.key;
-      try { localStorage.setItem(HIDDEN, JSON.stringify(h)); } catch { /* private mode */ }
-      return renderHealth();
-    }
-    if (act === 'sync') {
-      b.disabled = true;
-      b.textContent = 'Synchronisation…';
-      try { await api('/api/accounts/sync', { method: 'POST', body: { id } }); } catch (err) { toastError(err); b.disabled = false; b.textContent = REPAIR.sync; }
-    }
-  });
+  $('#dashHealth').addEventListener('click', (e) => cortexNeeds.click(e));
   // ---------- the tabs of the lists: one panel shown, the choice kept on this PC (store « dashTab.lists ») ----------
   // A tab without content is hidden; chosen, it falls back to the first one until it comes back (the choice is kept).
   // Left / Right, Home / End move between the tabs shown; the focus follows (roving tabindex).
@@ -1056,7 +1018,7 @@
       load();
     },
     changed() { if (st.visible) reload(); else st.stale = true; },
-    health(list) { troubles = list || []; renderHealth(); },
+    needs: renderNeeds,
     async newProject() { await goScreen('today'); projectForm(true); },
     money, // read without the home page on screen (boot.js)
   };

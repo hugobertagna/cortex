@@ -385,6 +385,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   mailActions.stale = (c) => staleLib.stale({ ...c, chatId: '', turn: 0 }, staleWorld());
   const once = new (require('./lib/once').Once)(dataDir(VAULT_DIR)); // a line of the quick capture sent twice (its answer lost) is written once
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
+  const phoneNotes = new (require('./lib/phone-note').PhoneNotes)(vault); // a note written on the phone, and its « Annuler »
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
   const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e), chatLog: chats });
@@ -826,7 +827,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
@@ -1069,12 +1070,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
           const alerts = new (require('./lib/health').AlertMemory)(path.join(dataDir(VAULT_DIR), 'health-alerts.json'));
+          const { needsOf, noticeOf } = require('./lib/needs');
+          shared.alerts = alerts;
           setInterval(async () => {
             if (masterKey && !masterKey.unlocked) return;
             try {
-              for (const i of alerts.check(await require('./lib/routes/health').collect(shared))) {
-                notify({ title: 'Cortex a besoin de toi', body: `${i.label} : ${i.text}`, url: '/m.html#sante', tag: 'health:' + i.id });
-              }
+              const items = await require('./lib/routes/health').collect(shared);
+              const notice = noticeOf(alerts.check(items), needsOf(items, (i) => alerts.lasts(i)));
+              if (notice) notify(notice);
             } catch (e) { console.error('santé :', e.message); }
           }, 10 * 60e3).unref();
         }
