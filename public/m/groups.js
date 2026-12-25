@@ -7,7 +7,7 @@ function mGroups(el, { id = null } = {}) {
   if (!known) {
     el.classList.add('gp-phone');
     const v = window.CortexGroups.mount(el, {
-      get: (u) => getJson(u, { headers: { 'X-Cortex': '1' } }), post, toast: (t) => toast(t, 4000), say: (e) => said(e).message,
+      get: (u) => getJson(u, { headers: { 'X-Cortex': '1' } }), post, toast: (t) => toast(t, 4000), say: (e) => said(e).message, unlock: () => bankOpen(),
       moved: (view) => { if (view === 'list') dropLayer('groups'); else openLayer('groups', leave); },
     });
     const leave = () => { dropLayer('groups'); v.back(); };

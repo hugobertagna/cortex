@@ -7,6 +7,7 @@
   'use strict';
   const { icon } = typeof module === 'object' && module.exports ? require('./icons') : root.CortexIcons;
   const SendSeen = typeof module === 'object' && module.exports ? require('./send-seen') : root.CortexSendSeen;
+  const Desk = typeof module === 'object' && module.exports ? require('./desk-link') : root.CortexDesk;
   const LIMITS = { send: 5, tick: 1000 }; // secondes pour annuler un mail ; les essais les raccourcissent
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
@@ -130,10 +131,10 @@
       ${foot(off ? main('Oui, annule', 'danger') : main('Oui, réserve'))}`;
   }
   function loginCard(a) {
-    return `${head(`${a.site} : connecte-toi pour que je continue`, esc(a.reason || 'Connexion à un site'))}
-      <p class="pv-why">Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis clique « C'est fait ».</p>
-      <div class="c-facts"><a class="c-fact" href="/bureau${a.url ? '?url=' + encodeURIComponent(a.url) : ''}" target="_blank" rel="noopener">${icon('globe')}<span>Ouvrir le navigateur du serveur</span></a></div>
-      ${foot(main('C\'est fait'))}`;
+    const what = { code: 'tape le code reçu', look: 'regarde l\'écran' }[a.need] || 'connecte-toi';
+    return `${head(`${a.site} : ${what} pour que je continue`, [a.reason, Desk.host(a)].filter(Boolean).map(esc).join(', ') || 'Connexion à un site')}
+      <p class="pv-why">Je ne tape jamais tes mots de passe. Sur l'écran du serveur, clique « C'est fait » quand tu as fini : je reprends tout seul.</p>
+      ${foot(`${main('C\'est fait', '')}<a class="c-b main" data-desk href="${esc(Desk.href(a, '', { pc: true }))}">${esc(Desk.label(a))}</a>`)}`;
   }
   function foundCard({ c, writable }) {
     const start = c.type === 'event' && (c.allDay ? c.start + 'T09:00' : localInput(c.start));

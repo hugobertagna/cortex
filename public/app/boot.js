@@ -217,9 +217,13 @@ async function repairFrom(id, accounts) {
   const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
   const fix = location.hash.startsWith('#reparer=') ? decodeURIComponent(location.hash.slice(9)) : ''; // « Reconnecter », « Changer le mot de passe » touchés sur le téléphone
   if (rub || fix) history.replaceState(null, '', location.pathname);
+  // back from the server's screen (« C'est fait », public/bureau.js): the assistant goes on where it was
+  const desk = new URLSearchParams(location.search);
+  if (desk.get('web')) history.replaceState(null, '', location.pathname + location.hash);
   route({ first: true }).then(() => {
     if (rub) openPrefs(rub);
     if (fix) repairFrom(fix, accounts);
+    if (desk.get('web')) deskBack(desk.get('web'), desk.get('c'));
     if (screenState.name !== 'today' || location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // not on the home page: is there anything for « Argent » ?
   });
   refreshConflicts();

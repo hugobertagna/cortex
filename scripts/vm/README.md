@@ -105,8 +105,8 @@ ou trop lente, Whisper est remis. Le service reste `cortex-ears`, réglé par
 ## Connexions aux sites
 
 L'assistant ne tape jamais de mot de passe. Quand un site lui demande une connexion, il t'envoie une carte
-« connecte-toi » : « Ouvrir le navigateur du serveur » montre ce Chrome en plein écran dans Cortex (page `/bureau` : un
-doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bitwarden remplit après ton PIN), puis
+« connecte-toi » : « Se connecter à … » montre ce Chrome en plein écran dans Cortex, sur la page de connexion du site (page
+`/bureau` : un doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bitwarden remplit après ton PIN), puis
 « C'est fait » en haut te ramène à la conversation, qui reprend seule. Chaque réservation passe par une carte à valider.
 
 ## Brancher un compte depuis le téléphone

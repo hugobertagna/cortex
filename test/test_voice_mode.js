@@ -177,6 +177,7 @@ function fakes(opt) {
       W.did = W.did.filter((x) => x.id !== id);
       return json({ ok: true, line: 'Annulé' });
     }
+    if (p === '/api/actions/web' && JSON.parse(o.body).id === 'x1') return json({ resume: 'Je me suis connecté à Planity.' });
     if (p === '/api/voice/trace') (W.traces ||= []).push(JSON.parse(o.body));
     if (W.down && p.startsWith('/api/')) throw new TypeError('Failed to fetch');
     if (p === '/api/tts' && !o.method) return json({ available: W.voice });
@@ -917,6 +918,65 @@ async function browser() {
       await t.in('listen');
       assert.deepStrictEqual(await t.ev(() => window.__t.took.map((x) => x[0])), ['faux', 'faux2']);
     }],
+    ['un site à connecter : un gros bouton, puis la même conversation reprend', {}, async (t) => {
+      const chat = await t.ev(() => state.chatId);
+      const login = (id) => t.ev(([i, c]) => onLive({ type: 'actions', chatId: c, actions: [{ id: i, type: 'site_login', site: 'Planity', url: 'https://www.planity.com/connexion', chatId: c }] }), [id, chat]);
+      const posts = [];
+      await t.m.route('**/bureau?*', (r) => r.fulfill({ contentType: 'text/html', body: 'écran du serveur' }));
+      await t.m.route('**/api/ai/chat?id=*', (r) => r.fulfill({ json: { id: chat, created: 1, updated: Date.now(), turns: [{ q: 'Mes rendez-vous ?', a: 'Planity te demande de te connecter.' }] } }));
+      let down = true;
+      await t.m.route('**/api/actions/web', (r) => { posts.push(r.request().postDataJSON()); return down ? r.abort() : r.fulfill({ json: { chatId: chat, resume: 'Je me suis connecté à Planity.' } }); });
+      await t.open();
+      await t.speak();
+      await t.chat(1);
+      await login('vieux');
+      await t.ev(() => { const c = window.__t.chats[0]; c.event({ type: 'say', text: '' }); c.push('Planity te demande de te connecter.'); c.event({ type: 'say', text: 'Planity te demande de te connecter. Touche le bouton à l\'écran.' }); c.end(); });
+      await t.says('Touche le bouton, ou la bulle');
+      await t.m.waitForTimeout(500);
+      assert.deepStrictEqual([await t.phase(), await t.ev(() => window.__t.micOn())], ['idle', false], 'micro fermé, il attend le doigt');
+      assert.strictEqual(await t.m.innerText('#vdeskGo'), 'Se connecter à Planity');
+      assert.strictEqual(await t.m.innerText('#vdeskHost'), 'planity.com');
+      assert.strictEqual(await t.m.isVisible('#vcards'), false, '« ok » ne vaut rien ici : pas de « dis ok »');
+      assert.ok((await t.m.locator('#vdeskGo').boundingBox()).height >= 60);
+      await t.shot('site-voix-iphone');
+      // une autre question : le bouton d'avant s'en va, et on réécoute après la réponse
+      await t.tap(); await t.speak(); await t.chat(2);
+      assert.strictEqual(await t.m.isVisible('#vdesk'), false);
+      await t.answer(1);
+      await t.in('listen');
+      // de nouveau, touché pendant qu'il écoute : micro rendu, puis l'écran du serveur
+      await login('neuf');
+      assert.ok(await t.m.isVisible('#vdeskGo'));
+      await t.ev(() => { const s = window.sessionStorage; window.addEventListener('pagehide', () => s.setItem('mic', String(window.__t.micOn()))); });
+      await t.m.click('#vdeskGo');
+      await t.m.waitForURL(/\/bureau\?/);
+      assert.strictEqual(new URL(t.m.url()).search, `?a=neuf&c=${chat}&v=1`);
+      assert.strictEqual(await t.ev(() => window.sessionStorage.getItem('mic')), 'false', 'le micro est rendu avant de partir');
+      // « C'est fait » : la même conversation, le mode vocal ouvert ; Cortex ne répond pas : dit, un toucher réessaie
+      await t.m.goto(new URL(`/m.html?web=neuf&c=${chat}&vocal=1`, t.m.url()).href);
+      await t.says('Touche pour réessayer');
+      assert.deepStrictEqual([await t.m.isVisible('#voice'), new URL(t.m.url()).search], [true, '']);
+      down = false;
+      await t.tap();
+      await t.chat(1);
+      assert.deepStrictEqual(posts, [{ id: 'neuf' }, { id: 'neuf' }]);
+      const a = await t.ev(() => window.__t.asked[0]);
+      assert.deepStrictEqual([a.chatId, a.text, a.said, a.context.voice], [chat, 'Je me suis connecté à Planity.', false, true], 'la suite, sans qu\'il répète, et pas prise pour ses mots');
+      await t.answer(0, 'Tu as rendez-vous jeudi.');
+      await t.until(() => window.__t.tts.includes('Tu as rendez-vous jeudi.'), 'la réponse est dite');
+      await t.in('listen');
+      await t.m.click('#vclose');
+      assert.match(await t.m.innerText('#log'), /Mes rendez-vous \?[\s\S]*Tu as rendez-vous jeudi/);
+    }],
+    ['revenu du site, le son bloqué par l\'iPhone : rien n\'est perdu', { play: 'bloque' }, async (t) => {
+      await t.chat(1);
+      await t.answer(0, 'Tu as rendez-vous jeudi.');
+      await t.says('bloque le son');
+      await t.ev(() => { window.__t.play = 'ok'; });
+      await t.tap();
+      await t.until(() => window.__t.played.length >= 1, 'un toucher, et la réponse s\'entend');
+      await t.in('listen');
+    }, '/m.html?web=x1&vocal=1'],
     ['ouvert par Siri, sans geste', {}, async (t) => {
       await t.says('touche la bulle');
       assert.notStrictEqual(await t.phase(), 'listen', 'ne dit pas qu\'il écoute');

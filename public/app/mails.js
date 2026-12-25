@@ -136,7 +136,8 @@ function drawMailSay() {
   const bad = CortexErrors.troubles(accState.list).filter((t) => ml.boxes.some((b) => b.id === t.id));
   const row = (text, act, label, id = '') => `<div class="c-say bad">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-ml="${act}" data-id="${esc(id)}">${label}</button></div>`;
   const html = (ml.error ? row(`<b>Liste pas à jour.</b> ${esc(ml.error)}.`, 'retry', 'Réessayer') : '')
-    + bad.map((t) => row(`<b>${esc(t.label)}</b> ${esc(t.text)}`, t.action, { reconnect: 'Reconnecter', renew: 'Réparer', sync: 'Réessayer' }[t.action], t.id)).join('');
+    + bad.map((t) => [t, cortexNeeds.about('account:' + t.id)]).filter(([, n], i, all) => !n || all.findIndex(([, x]) => x === n) === i) // les mots de l'accueil, une cause une fois
+      .map(([t, n]) => row(n ? `<b>${esc(n.say)}.</b> ${esc(n.why)}` : `<b>${esc(t.label)}</b> ${esc(t.text)}`, t.action, n?.button || { reconnect: 'Reconnecter', renew: 'Changer le mot de passe', sync: 'Réessayer' }[t.action], t.id)).join('');
   if (html !== ml.said) $('#mlSay').innerHTML = ml.said = html; // inchangé : rien n'est redessiné, un clic en cours et le focus restent
 }
 $('#viewMails').addEventListener('click', async (e) => {
@@ -150,7 +151,7 @@ $('#viewMails').addEventListener('click', async (e) => {
   else if (act === 'accounts') openAccounts();
   else if (act === 'reconnect') reconnectAccount(id);
   else if (act === 'renew') renewAccount(id);
-  else if (act === 'sync') { b.disabled = true; api('/api/accounts/sync', { method: 'POST', body: { id } }).catch(toastError).finally(() => { b.disabled = false; }); } else if (act === 'find') openSwitcher({ kind: 'mails' });
+  else if (act === 'sync') cortexNeeds.repair('sync', cortexNeeds.about('account:' + id)?.id || 'account:' + id, b); else if (act === 'find') openSwitcher({ kind: 'mails' });
 });
 $('#mlList').addEventListener('dblclick', (e) => { const row = e.target.closest('.ml'); if (row) keepTab(row.dataset.id, { later: true }); });
 $('#mlList').addEventListener('scroll', (e) => { const l = e.target; if (ml.next && l.scrollTop + l.clientHeight > l.scrollHeight - 400) loadMails({ more: true }); });
