@@ -29,6 +29,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   put('Cours/Suites.md', '# Suites\n\nUne suite, voir [[Dérivées]].\n');
   put('Cours/Dérivées.md', '# Dérivées\n\nTexte.\n');
   put('Tâches.md', `# Tâches\n\n- [ ] Résilier l'assurance 📅 ${ymd(new Date(now - 5 * 864e5))}\n- [ ] Appeler mamie 📅 ${today}\n`);
+  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: true }); // un compte Claude : sans lui, l'assistant le dit d'abord (test_welcome)
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   const base = `http://localhost:${srv.port}`;
   const errors = [];

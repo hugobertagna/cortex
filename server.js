@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const { exec } = require('child_process');
 const { Vault } = require('./lib/vault');
+const { prepareFolder, codeFolder } = require('./lib/start-folder');
 const { watchTree } = require('./lib/watch-tree'); // changes on the disk, on Linux too
 const { generateHubs } = require('./lib/hubs');
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
@@ -148,7 +149,7 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 </body></html>`;
 
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1', bank = new Bank() } = {}) {
-  const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
+  const VAULT_DIR = path.resolve(vaultDir || codeFolder(__dirname));
   require('./lib/net').patient(); // the services given time to answer, even while Cortex is busy
   // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
   const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
@@ -1156,8 +1157,10 @@ if (require.main === module) {
     const i = args.indexOf('--' + name);
     return i >= 0 && args[i + 1] ? args[i + 1] : def;
   };
+  const given = arg('vault', process.env.CORTEX_VAULT);
+  if (!given) prepareFolder(codeFolder(__dirname), { root: __dirname, full: true }); // run from the code, for the first time: the welcome note
   startServer({
-    vaultDir: arg('vault', process.env.CORTEX_VAULT),
+    vaultDir: given,
     port: Number(arg('port', process.env.CORTEX_PORT || 4747)),
     fallbackPort: false,
   }).then(({ bootUrl }) => {

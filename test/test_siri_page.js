@@ -50,7 +50,7 @@ const { html } = require(repo + '/public/siri-view');
     // le PC, à localhost : pas de clé, on dit où aller
     let page = await open({ viewport: { width: 1280, height: 860 } }, '/', false);
     await page.waitForFunction(() => typeof openPrefs === 'function' && document.querySelector('#prefsNav'));
-    await page.evaluate(() => openPrefs('ai'));
+    await page.evaluate(() => openPrefs('ai', { to: '#prefsSiri' }));
     await page.waitForSelector('#prefsSiri:not([hidden]) h2');
     assert.match(await page.textContent('#prefsSiri'), /\.ts\.net/); assert.strictEqual(await page.locator('#prefsSiri [data-siri=create]').count(), 0);
     await page.context().close();
@@ -85,7 +85,7 @@ const { html } = require(repo + '/public/siri-view');
     // le PC, par son adresse Tailscale : la clé s'efface en changeant de rubrique
     page = await open({ viewport: { width: 1280, height: 860 } }, '/', true);
     await page.waitForFunction(() => typeof openPrefs === 'function' && document.querySelector('#prefsNav'));
-    await page.evaluate(() => openPrefs('ai')); await page.click('#prefsSiri [data-siri=create]');
+    await page.evaluate(() => openPrefs('ai', { to: '#prefsSiri' })); await page.click('#prefsSiri [data-siri=create]');
     const key = await page.textContent('#prefsSiri [data-siri-text=key]'); assert.match(key, /^Bearer /); await page.locator('#prefsSiri').scrollIntoViewIfNeeded(); await shot(page, 'pc');
     await page.evaluate(() => showRubric('look')); assert.ok(!(await page.content()).includes(key));
     await page.context().close();
