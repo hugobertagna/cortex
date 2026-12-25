@@ -46,7 +46,7 @@ async function world({ ops, entries = [], expenses = [], refunds = true, written
   const tricount = { status: () => ({ lists: lists.map(({ entries: e, ...l }) => ({ ...l, count: e.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => {} };
   const now = () => Date.parse('2026-12-23T10:00:00');
   const spending = new Spending({ items: new Map() }, { dir, client, now });
-  const kept = part ? { tricountPart: part } : {};
+  const kept = { tricountPart: { ask: true, ...part } }; // d'office, une part réglée sans virement n'est pas demandée : essayé à part
   const cards = new TricountCards({ dir, tricount, spending, client, now, settings: () => kept, setSetting: (k, v) => { kept[k] = v; } });
   const box = new BankBox({ dir, bank, spending, client, now });
   const G = new Groups({ dir, tricount, tricountCards: cards, spending, client, bank, bankBox: box, now });
@@ -494,7 +494,7 @@ async function later() {
   const taxi = owed('q', 'Taxi', 4, '2026-12-20', 'u0', { category: 'TRANSPORT' });
   const entries = [pizza, taxi, back('r', 10, '2026-12-23')];
   const ops = [op('v', TO_ANA, -10, '2026-12-23')];
-  const SINCE = { when: 'back', since: '2026-12-01' };
+  const SINCE = { when: 'back', ask: true, since: '2026-12-01' };
   const list = async (w) => { w.G.soon = null; const t = await w.cards.list({ fresh: true, all: true }); return { ...t, keys: [...t.cards, ...t.likely, ...t.apart].map((c) => c.key).sort() }; };
   const lost = async (w) => (await list(w)).later.lost;
   const add = { desc: 'Ma part', date: '2026-12-21', category: 'Transport' };
@@ -540,6 +540,20 @@ async function later() {
 
   // compensée sans virement : il a payé les courses pour Ana. Comptée nulle part, donc dite, et ajoutée d'un clic
   const netted = [pizza, taxi, line('k', 'Courses', 20, '2026-12-21', half(20))];
+  // d'office, rien ne le demande et rien n'est compté ; son réglage le demande, puis se tait de nouveau
+  w = await world({ ops: [], entries: netted, part: { ...SINCE, ask: false } });
+  t = await list(w);
+  eq([t.partAsk, t.later.lost, t.later.asks, t.later.unread, t.later.rows.length > 0, w.app.db.expenses.length], [false, [], 0, false, true, 0]);
+  await assert.rejects(w.cards.lost('T1', 10, add), /a changé/, 'pas demandée : rien à ajouter');
+  assert.throws(() => w.cards.setAsk('oui'), /illisible/);
+  w.cards.setAsk(true);
+  eq([(await lost(w)).map((x) => x.amount), w.cards.part().when, w.cards.part().since], [[10], 'back', '2026-12-01']);
+  w.cards.setPart('now');
+  w.cards.setPart('back');
+  eq(w.cards.part().ask, true, 'l\'autre choix ne l\'efface pas');
+  w.cards.setAsk(false);
+  eq(await lost(w), []);
+  w.close();
   w = await world({ ops: [], entries: netted, part: SINCE });
   eq(await lost(w), [{ id: 'T1', title: 'La coloc', amount: 10, date: '2026-12-21', desc: 'Ma part, La coloc', category: 'Alimentation', unsure: false }]);
   await assert.rejects(w.cards.lost('T1', 3, add), /a changé/);
@@ -609,7 +623,7 @@ async function later() {
 
 // ---------- il a payé un achat pour tous, noté au prix entier : l'avance compte déjà ce qui se compense. Chaque cas : le total final de Mes Dépenses ----------
 async function advance() {
-  const SINCE = { when: 'back', since: '2026-12-01' };
+  const SINCE = { when: 'back', ask: true, since: '2026-12-01' };
   const three = (mine, a, b) => ({ moi: mine, u0: a, u1: b });
   // il paie 60 (sa part 12, donc 48 d'avance) ; ses parts des achats des autres : 45 ; tout se compense. Sa vraie dépense : 57
   const mine = line('k', 'Kayak', 60, '2026-12-18', three(12, 24, 24));

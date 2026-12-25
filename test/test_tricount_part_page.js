@@ -74,6 +74,22 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       const whole = (o = {}) => ({ id: 'PIZZA', desc: pizza.desc, note: '', amount: 20, category: 'Loisirs', date: pizza.date, myShare: null, sharedWith: '', eventId: null, hasPhoto: false, bankDate: null, ...o });
       const reread = () => { srv.spending.cache = null; };
 
+      // une part réglée sans virement : d'office, aucune question ; allumée dans Réglages, elle vient
+      const asks = m.locator(`${box} [name=tpAsk]`);
+      await at('valider');
+      await m.locator(phone ? '#pendWaits' : '#spWaits').locator('summary').first().waitFor();
+      assert.deepStrictEqual([await part.count(), (await note.textContent()).trim()], [0, ''], 'd\'office, rien n\'est demandé');
+      await at('reglages');
+      await m.locator(`${box} [name=tpAsk]:enabled`).waitFor();
+      assert.strictEqual(await asks.isChecked(), false);
+      await asks.scrollIntoViewIfNeeded();
+      await shot('reglage-demander');
+      await flat('réglage');
+      const kept = m.waitForResponse((r) => r.url().endsWith('/api/tricount/part'));
+      await asks.click();
+      assert.strictEqual((await kept).status(), 200);
+      assert.strictEqual(srv.tricountCards.part().ask, true);
+
       // sa pizza semble notée au prix entier, qui compte déjà cette part : pas d'« Ajouter » avant sa réponse
       app.db.expenses = [whole()];
       reread();

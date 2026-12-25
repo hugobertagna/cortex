@@ -1,0 +1,1 @@
+- **Plus de question sur « ta part, comptée nulle part ».** Quand ce que tu paies pour les autres règle ta part de leurs achats, Cortex ne te demande plus rien : ta dépense garde son coût total et ta part. Réglages, « Quand un ami paie », permet de rallumer la question.
