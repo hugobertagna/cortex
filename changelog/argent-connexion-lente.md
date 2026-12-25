@@ -1,1 +1,0 @@
-- **Argent, connexion lente.** La carte qui s'ouvre est celle de la ligne touchée, la pile commence à la première carte, et « Annuler » ne fait plus revenir en arrière si tu as déjà demandé une autre carte.

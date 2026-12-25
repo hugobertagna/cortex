@@ -1,1 +1,0 @@
-- **Ton calendrier en grand, sur le téléphone.** Sur Aujourd'hui, « Calendrier » ouvre tes mois : fais défiler du doigt, touche un jour, ses rendez-vous et ses tâches sont dessous. Touche un rendez-vous pour le changer, ou ajoutes-en un : le jour est déjà pris. Le geste Retour ferme.

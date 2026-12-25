@@ -1,2 +1,0 @@
-- **Argent plus rapide.** Avec beaucoup de mails et de cartes, l'écran relisait plusieurs fois la même chose : chaque mail, chaque dépense et chaque date ne sont plus lus qu'une fois, et ranger, décocher ou annuler un gros lot n'écrit plus le disque carte par carte.
-- **« Cortex hésite » ne disparaît plus.** La ligne reste tant qu'il y a des questions, même quand tous les lots sont rangés. Si Cortex n'arrive pas à trier tes cartes, il le dit, avec « Réessayer » ; tes cartes restent là.

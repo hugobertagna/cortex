@@ -1,1 +1,0 @@
-- **Un guide pour mettre Cortex sur son propre serveur**, pas à pas, avec ses propres comptes : `docs/MON-SERVEUR.md`.

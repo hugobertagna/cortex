@@ -1,1 +1,0 @@
-- **Une panne lue par Cortex n'est plus perdue.** Quand deux lectures de l'état de Cortex se croisaient et que la seconde échouait, l'accueil et les Mails pouvaient rester muets pendant une panne, surtout sur le téléphone. La première réponse est maintenant gardée.

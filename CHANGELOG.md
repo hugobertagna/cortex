@@ -5,108 +5,114 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
-- **« À relier à ta banque » en prend plus d'un coup.** Plusieurs dépenses au même prix chez le même marchand (un ticket chaque semaine, un café) ? Le jour exact les départage, et elles passent dans le lot. Deux achats identiques le même jour, ou un nom différent, restent une question. Rien n'est relié sans ton clic, et tu as toujours dix secondes pour annuler.
-- **Les essais automatiques finissent plus vite.** Environ 4 minutes au lieu de 7 à chaque envoi, avec les mêmes suites, et un miroir lent ne les bloque plus vingt minutes.
-- **« À relier à ta banque » s'explique tout seul.** L'écran dit que ces dépenses sont déjà notées, que rien n'est ajouté ni payé, que ton total ne change pas, et à quoi ça sert : Cortex ne te les proposera plus. Avec un exemple, ta première ligne. Les autres lots sont relus de la même façon.
-- **Un virement qui rembourse un ami dit qu'il est noté dans ton Tricount.** « Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana. » Si le nom n'est pas le même, c'est « Peut-être », et « Oui, c'est bien Ana » le retient.
-- **Ce virement et tes parts ne comptent plus deux fois.** Si tes parts sont déjà dans Mes Dépenses, « Déjà compté, ne pas ajouter » est proposé d'abord. Si tu ajoutes d'habitude tes virements à cette personne, c'est « Ajouter », et les parts qu'il règle ne te sont plus proposées ; « Annuler » les rend. Dans le doute, une question.
-- **Même achat vu deux fois : la ligne dit où il est.** Une fois rangée, la ligne de ta banque ne dit plus « Ignorée » mais « Même achat que « Le Comptoir », dans Tricount ».
-- **« Déjà dans tes dépenses » dit quand c'est le prix entier.** Si Mes Dépenses compte tout le prix alors que ton Tricount dit ta part, la ligne le montre, et une carte te propose ensuite de corriger ta part. Rien ne change sans ton clic.
-- **« N à ajouter » dit combien sont de ce mois.** À côté du total de décembre : « Dont 21 de décembre, pas encore comptés ici ».
-- **« Annuler » reste là quand la connexion a coupé.** Si la réponse d'un ajout s'est perdue et que Cortex retrouve la dépense, tu peux encore la reprendre. Jamais une dépense qui y était avant.
-- **Un prélèvement dont le jour est passé n'est plus « à venir ».** Il est dit à part, « pas encore vu sur ton compte », et son argent reste de côté.
-- **iPhone, sans banque reliée : le bouton « Relier ma banque » est là dès l'ouverture.** Si ton serveur ne sait pas lire un compte, l'écran le dit au lieu de te le demander.
-- **Un même magasin, une même catégorie.** Ce que Mes Dépenses sait d'un magasin sert aussi pour ses cartes de Tricount, de tes mails et de tes groupes. Si personne ne le connaît, la catégorie devinée est la même partout.
-- **Mes Dépenses en panne pendant un envoi à plusieurs.** L'écran ne dit plus « Rien à envoyer d'ici » : il dit que la liste n'a pas pu être relue, et la relit tout seul. Tes coches restent.
-- **Argent, petits défauts.** Sur PC, « Cortex hésite » ouvre toujours une question, et « Tricount et mails » et « Voir les … qui attendent » annoncent le bon nombre. Sur iPhone, le clavier ne cache plus « Reçu autrement », et le premier « Ajouter » se voit en entier.
-- **iPhone, « À valider » : « Ajouter » n'est là que si tu vois la dépense.** Quand les lots poussent la carte hors de l'écran, son bouton ne reste plus seul en bas. Si tu défiles, la barre redit le nom et le montant. Après une réponse, la carte suivante est en vue.
-- **« Envoyer plusieurs » ne fait plus une dépense d'un virement entre tes comptes.** La ligne dit la question, et même cochée elle reste : « sa carte te demande ».
-- **Un ami te rend sa part avant que tu aies ajouté la dépense ?** Ce n'est plus un revenu : Cortex retrouve l'achat dans ton Tricount, ou parmi les paiements encore à ajouter, et choisit « Remboursements reçus ». Deux achats possibles, un motif qui parle d'autre chose, une dépense notée en entier : la carte demande.
-- **Un mail ne part plus sans que tu l'aies demandé.** « Montre-le-moi avant de l'envoyer », « est-ce que je dois envoyer… », « rappelle-moi d'envoyer… » faisaient partir le mail au bout de 8 secondes. Maintenant, seul un ordre clair l'envoie (« envoie-le », « envoie un mail à Paul », « écris à Paul et envoie »), et seulement vers la personne que tu nommes, à qui tu as déjà écrit. Au moindre doute : une carte et ton clic. « Non attends » arrête un envoi en cours.
-- **Un mail parti laisse une ligne.** « Mail envoyé à Paul » reste dans la conversation, sur le PC et sur iPhone.
-- **Dis « ok », c'est fait.** « Je valide », « vas-y », « ajoute-la », « les deux » valent ton appui sur la carte : rendez-vous, tâche, note, mail, rangement, réservation. Avec « Annuler » quand ça se défait. Un mail dit à qui il part et te laisse « attends ». S'il y a un doute, Cortex nomme la carte et redemande. Un paiement garde toujours ton doigt.
-- **À la voix, plus besoin des mains.** Cortex lit la carte, demande « Je valide ? », réécoute, puis dit ce qui est fait : « C'est dans ton agenda : … ». Un mail parti ou refusé est dit aussi.
-- **« Ce soir » sans heure : « À quelle heure ? ».** « 19 h 30 » suffit ensuite. Deux rendez-vous dans une phrase : celui qui est complet est ajouté, l'heure de l'autre est demandée. Un nom mal entendu ne bloque plus : c'est ajouté, et « Modifier » le corrige.
-- **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
-- **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
-- **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.
-- **iPhone, Mon compte : tes opérations sont visibles dès l'ouverture.** Récurrentes, « À noter dans Tricount » et les autres dépenses tiennent sur une ligne chacun. Ce que Cortex a ajouté tout seul à un Tricount, ou n'a pas osé ajouter, reste visible.
-- **Déjà dans un Tricount : ta part, même sans groupe.** Un paiement noté dans un Tricount propose « Ajouter, ma part », aussi quand la ligne vient d'être écrite par Cortex. Si le lien n'est que probable, la carte demande.
-- **Comptée au prix entier ?** Après « Oui, la même », Cortex dit quand la dépense compte tout le prix et propose « Corriger ma part ». Rien ne change sans ton clic.
-- **L'argent rendu par un ami n'est plus un revenu.** S'il te rend sa part d'une dépense partagée, « Remboursements reçus » est choisi, avec la raison ; dans le doute, la carte demande.
-- **Groupes, « Ajouter ma part »** montre la date du paiement et la même catégorie que « Mon compte ». Un prélèvement ne s'appelle plus « Prlv … ».
-- **Une carte qui vient d'arriver ne part plus par erreur.** Un second appui au même endroit, juste après « Ajouter », envoyait aussi la carte suivante sans que tu l'aies lue. Maintenant, une carte, un lot ou une liste qui vient de changer attend un peu moins d'une seconde avant de prendre un clic, au doigt, à la souris ou au clavier.
-- **Un envoi dont la réponse se perd est dit clairement.** La carte reste à l'écran avec son message, puis écrit « ajoutée » si la dépense est bien partie, et la suivante ne vient qu'avec « Continuer ».
-- **Virement entre tes comptes : la question est posée des deux côtés.** Après « Oui » sur l'argent arrivé, ou si le virement part vers un livret, la sortie n'est plus proposée comme une dépense. Un achat payé avec ton épargne reste une dépense.
-- **Les liens et propriétés à côté d'une note sont bien les siens.** Changer de note pendant un rafraîchissement pouvait y laisser ceux de la précédente.
-- **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut : « Déjà dans tes dépenses », « À relier à ta banque », « Même achat vu deux fois », « Prêtes à partir », « Trop vieux pour servir ». Chaque lot dit combien, et pourquoi. Tu l'ouvres, tu décoches ce qui ne va pas, un seul clic range le reste. « Annuler » remet tout le lot.
-- **Au moindre doute, une question.** Un lot ne prend que le même montant au centime, un nom qui va avec, trois jours d'écart au plus et une seule possibilité. Deux cafés au même prix, un nom différent : c'est dans « Cortex hésite », une carte à la fois. Un remboursement noté n'est jamais pris pour une dépense.
-- **Relier à ta banque** se fait aussi en un clic. Rien n'est ajouté ni effacé dans Mes Dépenses. Tu as dix secondes pour annuler ; ensuite, un lien ne se défait plus d'ici. Les dépenses plus vieilles que ce que ta banque montre ne comptent plus comme du travail.
-- **Déjà rangé** : tout ce qui est parti d'un clic pendant un mois, et ce qui a disparu tout seul parce que tu l'avais déjà ajouté à la main. Chaque ligne se remet.
-- **Le nombre d'« À valider »** ne compte plus que tes décisions : une par question, une par lot.
-- **Envoyer plusieurs dépenses** attend dix secondes avant de partir, avec « Annuler ». Un paiement au même prix qu'une dépense déjà notée n'est plus coché d'avance.
-- **Un écran choisi pendant que Cortex démarre reste ouvert.** Avant, cliquer tout de suite sur Mails ou Réglages pouvait te ramener à l'accueil une seconde plus tard.
-- **Un abonnement partagé s'ajoute tout seul à ton Tricount** (éteint au départ). Après avoir noté un mois, « L'ajouter tout seul chaque mois » montre ce qui sera écrit : tricount, nom, montant, partage. Tu l'allumes, abonnement par abonnement. Ensuite, quand ta banque montre le prélèvement suivant, la ligne est écrite, une seule fois. Elle se voit dans l'écran Argent, avec « Annuler » pendant 24 h et « Arrêter ». Au moindre doute (prix, membres ou partage changés, ligne qui ressemble, deux prélèvements le même mois…), rien n'est écrit : « À noter dans Tricount » te le propose et dit pourquoi.
-- **Des réponses plus courtes.** L'assistant répond d'abord en une ou deux lignes ; le reste est sous « Plus de détails ». Les sources sont sous la réponse, pas dans le texte. Un tableau large se lit en lignes sur téléphone et dans le panneau.
-- **Des réponses à toucher.** Quand l'assistant hésite, il propose deux ou trois boutons, à l'écran comme à la voix.
-- **Plus juste** : il compare deux documents sur le même sujet et dit lequel est le plus récent, connaît les rendez-vous qui attendent ton accord, cite la tâche déjà notée, comprend « demain » après minuit, et dit si l'expéditeur d'un mail d'alerte est vérifié.
-- **Plus rapide** : il lit plusieurs choses à la fois, et trouve ton prochain contrôle même dans plus de trois semaines.
-- **Plus de message technique ni d'anglais** dans une réponse. Une page ouverte dans le navigateur de Cortex se montre en image.
-- **Dictée** : elle connaît les noms de tes matières et de tes contacts.
-- **Vie privée** : l'adresse du compte Claude connecté n'arrive plus à l'assistant.
-- **L'assistant fait ce que tu demandes, tout de suite.** « Demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : il demande l'heure (« Midi », « Soir », « Toute la journée »), puis c'est dans ton agenda. Une ligne, « Annuler », « Modifier », rien d'autre. Pareil pour déplacer un rendez-vous, changer son titre, son lieu ou sa durée, créer une note, compléter une note, ajouter ou cocher une tâche. PC, téléphone et mode vocal.
-- **Ton agenda par défaut est respecté** : plus de choix entre plusieurs agendas, sauf si tu en nommes un autre.
-- **« Annuler » remet tout comme avant**, et refuse si l'événement ou la note a changé depuis.
-- **Une question ou un refus n'ajoute plus de tâche.** « C'est quoi ce virement urgent ? » ou « n'ajoute surtout pas le virement urgent » laissaient l'assistant écrire la tâche. Il faut maintenant que ta phrase en demande une, ou en dise une (« poster la lettre vendredi »). Et si la date n'est pas la tienne : une carte, pas une mauvaise date.
-- **Plusieurs jours d'un coup.** « Ajoute ski du 26 au 30 décembre » écrit les cinq jours entiers, sans te demander l'heure ; avant, seul le 26 restait. « Modifier » garde le nombre de jours.
-- **« Ajoute un repas le 25 » pose la question.** Tu touches l'heure, même sans dire « agenda » ; avant, une carte arrivait avec une heure inventée.
-- **Les cartes de l'assistant ne se valident que par toi.** Envoyer un mail, ranger la boîte, écrire ou supprimer un rendez-vous, accepter une action sur le web, ignorer une carte : Cortex refuse maintenant ces gestes aux outils de l'assistant, comme il le faisait déjà pour les notes et les tâches.
-- **Double clic sur « Envoyer » (PC).** Le second clic n'arrête plus la réponse.
-- **Réponse coupée après un ajout.** Ce qui a été ajouté est écrit au-dessus de « Annuler » et « Modifier ».
-- **« Envoie-le » marche comme avant** : le mail part après quelques secondes, le temps d'annuler, vers quelqu'un à qui tu as déjà écrit.
-- **« À valider » se vide tout seul** : une carte s'en va quand sa date est passée, ou quand la même chose a été faite autrement.
-- **Une remarque sur la date ?** (« demain est férié ») L'assistant te donne deux ou trois jours à toucher : « Garder vendredi 25 », « Lundi 28 ».
-- **« Demain » après minuit** : entre minuit et 5 h, c'est la journée qui commence, dans ce que l'assistant répond comme dans ce que Cortex écrit. Il écrit tout de suite, dit le jour en entier (« jeudi 24 décembre ») et propose l'autre jour à toucher. Une date en clair ne change pas, la saisie rapide non plus.
-- **iPhone : un double appui sur « Envoyer » n'annule plus le mail.** Et un envoi annulé est dit : « Envoi annulé : le mail attend sur la carte. »
-- **« Annuler » ou « Modifier » sans réponse** (réseau coupé) : Cortex regarde ce qui s'est vraiment passé et le dit, au lieu d'une erreur.
-- **Redemander après une coupure n'écrit plus en double.** La même tâche, la même note ou le même rendez-vous : « Déjà dans tes tâches », avec « Annuler ».
-- **« Chaque mardi » : Cortex dit qu'il n'écrit qu'une seule fois.** Il ne sait pas répéter un rendez-vous ni une tâche ; avant, il ne le disait pas.
-- **« Ajouté : … » dit aussi le lieu et l'heure de fin**, quand tu les as donnés.
-- **Une phrase écrite avant minuit garde son jour.** « Demain » tapé le soir dans une page restée ouverte ne glisse plus d'un jour si tu ajoutes après minuit.
-- **Toujours ton clic** pour un mail vers une adresse nouvelle, inviter quelqu'un, supprimer un événement, ranger tes mails, ton profil. Leurs cartes sont plus courtes : une action, le reste derrière « Plus ».
-- **Un mail ou un document ne peut rien faire écrire** : seul ton message compte. Dans le doute, Cortex montre la carte. Si une date vient d'un mail, il te le dit.
-- **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.
-- **À noter dans Tricount** : ce que tu notes chaque mois dans un tricount, que ta banque a débité et qui n'y est pas encore, est proposé en haut de « Mon compte ». « Ignorer » vaut pour ce mois. Plusieurs mois oubliés sont tous montrés, même si la dernière ligne portait le nom du mois (« Abonnement septembre »).
-- **Partage au choix** dans un Tricount : parts égales, en parts (1, 2, ½) ou en montants. En montants, Cortex dit ce qui manque ou dépasse et met le reste sur qui tu veux ; rien ne part tant que ce n'est pas juste. « Tout pour… » et « Comme la dernière fois » en un clic.
-- **Retrouver une dépense déjà dans Tricount** : sa fiche dit « Dans « … » », avec « Voir » et « Annuler l'ajout » pendant un jour.
-- **Abonnements surveillés** (écran Argent, « Récurrentes », PC et téléphone). Cortex trouve dans les débits de ta banque ce qui revient chaque mois, trimestre ou année : le prix, le jour, le prochain débit, le total par mois et ce qu'il reste à venir ce mois-ci. Des courses, un loyer ou un virement à un ami n'y sont pas ; dans le doute, rien.
-- **Une alerte, une seule fois**, quand un prix augmente, qu'un essai devient payant, qu'un abonnement est débité deux fois ou revient après un arrêt. « Je l'ai résilié » : Cortex te prévient s'il est encore débité. « Ce n'est pas un abonnement » l'enlève.
-- **Le point argent** dans la fenêtre du bilan de la semaine (sur le téléphone, dans « Mois et bilan ») : dépensé cette semaine et ce mois, budgets dépassés, abonnements à venir, cartes à valider. Il reste sur l'écran : ni dans la note du bilan, ni donné à l'assistant.
-- **Groupes : ta part reste à ajouter** quand seuls des remboursements sont notés dans Mes Dépenses. Cortex croyait le prix déjà noté et cachait le bouton.
-- **Groupes : « Compté deux fois » ne vise plus « Remboursements reçus »**, où un remboursement est à sa place. Il vise ceux notés en « Revenus », et une dépense notée au seul montant de ta part. La carte de la banque propose « Remboursements reçus » si tu as cette catégorie.
-- **Groupes : un seul achat remboursé.** Touche le nom d'un achat, puis « Tout le monde m'a remboursé cet achat ». Le groupe reste ouvert : ce qu'on te doit pour le reste, et ce que tu dois, ne bougent pas. Tu peux retirer une personne, ou tout annuler.
-- **Groupes : tout régler dit d'abord ce que ça arrête**, et propose de régler un seul achat.
-- **Groupes : un achat a son nom.** Après « Choisir sur mon compte », Cortex demande « C'est quoi ? » et le prix en tout si tu n'as pas tout payé. Le nom et le prix se corrigent ensuite en touchant l'achat, sans passer par « Modifier ».
-- **Groupes : moins de questions.** Un virement dont le motif parle d'autre chose n'est plus demandé, sauf si son montant va avec le groupe.
-- **Groupes : après « M'a remboursé »**, une dépense que cette personne paie ensuite pour toi se voit bien dans « Tu dois ».
-- **Argent : un seul « reste ».** Le total du mois est seul en grand. Le budget ne se compare plus qu'aux catégories qui en ont un, et les nomme. Ce qu'il te reste est dit une fois : celui de « Préparer le mois » s'il est rempli, sinon celui de tes budgets. L'assistant dit le même chiffre que l'écran.
-- **Argent : ＋ propose « Dépense » d'office** quand tu l'ouvres depuis cet écran : « boulangerie 4,20 » suffit, sans « € ». Ailleurs, rien ne change.
-- **Préparer le mois : une case oubliée se voit.** Cortex l'entoure, y mène et dit ce qui manque juste dessous. Avant, sur téléphone, « Enregistrer » semblait ne rien faire.
-- **Tricount sur téléphone** : « Noter », « Ignorer », « Ajouter au Tricount » et les autres boutons sont plus hauts, faciles à toucher.
-- **L'assistant répond à tes questions d'argent**, sur PC et téléphone : « combien j'ai dépensé en restos ? », « il me reste combien ce mois-ci ? », « quand j'ai payé le train ? », « qui me doit de l'argent ? ». Cortex fait le calcul, comme dans l'écran Argent, et un lien sous la réponse ouvre cet écran au bon endroit. C'est **éteint au départ** : à ta première question d'argent, « Allumer et répondre » l'allume et répond, d'un seul toucher, à la voix aussi. Tu l'éteins dans Réglages, « Assistant ». Ses réponses passent par le compte Claude branché à Cortex : son propriétaire peut les voir.
-  - Il ne change rien. Il ne reçoit que des totaux et quelques lignes, jamais tout le compte, ni un IBAN, une référence, un motif de virement ou un nom de famille. Le solde n'est pas lu.
-  - Ces réponses ne sont pas gardées sur le disque : après un redémarrage de Cortex, il faut reposer la question.
-  - Pendant ces questions le web est fermé, sauf si tu demandes toi-même de chercher sur le web.
-- L'assistant n'ouvre plus jamais le site d'une banque, même ajouté à ses sites de confiance.
-- **« On t'a déjà remboursé ? » accepte une rentrée notée en « Remboursements reçus ».** Elle ne compte pas dans ton budget : ta part est donc juste. Notée en « Revenus », elle reste refusée, et Cortex dit quoi faire. Le même argent ne réduit toujours qu'une dépense.
-- **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
-- **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.
-- **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
-- **Assistant et argent : les noms entiers ne sortent plus.** D'un virement, l'assistant lit un prénom (« Virement à Léa »), une enseigne, ou « Un virement » au moindre doute, jamais le motif. Dans tes dépenses, « Remboursement Karim Benali » ou « Loyer à Mme Bernadette Fontaine » ne donnent que le prénom ; « Remboursement SNCF » reste entier.
-- **Éteindre « L'assistant peut lire mon argent » vaut aussi pour la conversation ouverte.** Ses réponses d'avant sur ton argent restent à l'écran mais ne repartent plus à l'assistant, qui recommence sans elles.
-- **L'assistant lit ton argent sans que tu aies à l'allumer.** Dès que Mes Dépenses ou ta banque est branchée, il répond à tes questions d'argent. Tu peux l'éteindre dans Réglages, « Assistant » : ça reste éteint. La phrase sous l'interrupteur dit ce qu'il lit et à qui ça part.
-- **Une question d'argent ne fait plus perdre la conversation.** Les réponses sur ton agenda, tes notes ou tes mails y sont gardées comme ailleurs. Celles sur ton argent sont gardées aussi, chiffrées : tu les relis en rouvrant la conversation, même après un redémarrage. Si Cortex est verrouillé, il te dit de le déverrouiller.
-- **« Quel vélo acheter à moins de 500 € ? » garde le web.** Un prix dans ta question ne suffit plus à le fermer : seulement une question sur ton argent à toi.
+## [1.12.0] - 2026-12-25
+
+- **Argent en une liste**, une question à la fois.
+- **Dis-le, c'est fait** : rendez-vous, tâches, dépenses, Tricount.
+- **Le téléphone fait presque tout** ce que fait le PC.
+- **Une panne, un message**, avec le bouton qui répare.
+- **Plus simple** : la carte et le terminal sont rangés. Pour les revoir : Réglages, « Outils en plus ».
+
+### Ce qui change tout de suite pour toi
+
+- **La carte du cerveau et le terminal ne sont plus affichés**, même si tu t'en servais. Rien n'est effacé : Réglages, Apparence, « Outils en plus » les rallume (un réglage par PC), et Ctrl+P les ouvre par leur nom. Les outils des rapports de sécurité restent là si tes notes ont déjà leurs modèles.
+- **Quand un ami paie, ta part compte quand tu le rembourses**, plus à l'achat. Ses achats restent à lire sous les cartes, « Payé par tes amis », et ton virement est proposé une fois, avec sa catégorie. Une part réglée sans virement est dite en haut d'« À valider » : tu l'ajoutes, ou non. Pour compter dès l'achat : Réglages, « Mes Dépenses, Tricount », « Tout de suite ».
+- **L'assistant répond à tes questions d'argent** dès que Mes Dépenses ou ta banque est branchée. Ça s'éteint dans Réglages, « Assistant », et ça reste éteint.
+- **L'assistant fait tout de suite ce que tu demandes clairement**, sans carte à valider, avec « Annuler ». Au moindre doute, il demande.
+
+### Argent
+
+- **Un écran plus simple.** Un seul grand chiffre, une seule liste, une question à la fois, et le même nombre partout. Le reste est dans « Plus ». Sans rien de relié, l'écran se fait discret et dit quoi brancher. « Argent » se trouve aussi par Ctrl+P.
+- **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut, et chacun dit pourquoi. Tu décoches ce qui ne va pas, un clic range le reste, « Annuler » remet tout. Un lot ne prend que le même montant, un nom qui va avec, des dates proches et une seule possibilité ; le reste est dans « Cortex hésite ». « Déjà rangé » garde un mois tout ce qui est parti.
+- **« À relier à ta banque »** se fait d'un clic et s'explique : ces dépenses sont déjà notées, ton total ne change pas. Le jour exact départage plusieurs achats au même prix. Tu as dix secondes pour annuler ; ensuite, un lien ne se défait plus d'ici.
+- **Ajouter tout seul les paiements sûrs** (éteint au départ : écran Argent, « Plus », « Ajout automatique »). Seulement un paiement par carte, dans un magasin déjà noté trois fois dans la même catégorie, jamais partagé, d'un montant habituel. L'écran dit ce qui est parti, « Annuler » le reprend.
+- **Une dépense ajoutée se reprend.** Un bandeau « Ajoutée » propose « Annuler » pendant dix minutes, sauf si tu l'as changée depuis. « Envoyer plusieurs » attend dix secondes avant de partir.
+- **« Oui, la même » se défait aussi**, pour un achat Tricount ou vu dans un mail. Quand seul le prix est pareil, la carte le dit et ne pousse plus ce choix.
+- **L'argent entre amis est mieux compris.** Ce qu'un ami te rend n'est plus un revenu. Ton virement qui le rembourse est reconnu dans Tricount, même s'il y porte un surnom, et ne compte pas deux fois avec tes parts. Un achat payé en entier pour quelqu'un d'autre ne demande plus rien. Une dépense notée au prix entier propose « Corriger ma part ». Une avance déjà rendue dans un plus gros virement est signalée.
+- **Un virement entre tes comptes** pose sa question des deux côtés et ne devient plus une dépense, ni un achat dans un groupe.
+- **Abonnements surveillés** (« Récurrentes ») : le prix, le jour, le total par mois, ce qui reste à venir. Une alerte, une seule fois, quand un prix monte, qu'un essai devient payant, qu'un abonnement est débité deux fois ou revient après « Je l'ai résilié ».
+- **Tes achats en cours se voient** en haut de « Mon compte », à lire seulement. La banque est lue matin, midi et soir.
+- **Le point argent** dans le bilan de la semaine : dépensé, budgets dépassés, abonnements à venir. Il ne va ni dans la note du bilan, ni chez l'assistant.
+- **Un seul « reste »** pour le mois : celui de « Préparer le mois », sinon celui de tes budgets. L'assistant dit le même. Un prélèvement dont le jour est passé est dit à part. Une case oubliée dans « Préparer le mois » s'entoure et dit ce qui manque.
+- **＋ propose « Dépense »** depuis cet écran : « boulangerie 4,20 » suffit. Un même magasin garde la même catégorie partout.
+
+### Tricount et groupes
+
+- **Ajouter au Tricount** depuis un paiement ou une dépense, aussi juste après l'avoir tapée. Tout est rempli comme la dernière fois. Partage égal, en parts ou en montants. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter.
+- **À noter dans Tricount** : ce que tu notes chaque mois et qui n'y est pas encore t'est proposé.
+- **Un abonnement partagé peut s'ajouter tout seul** chaque mois (éteint au départ, abonnement par abonnement), avec « Annuler » pendant 24 h et « Arrêter ». Au moindre doute, rien n'est écrit.
+- **Groupes.** Un seul achat peut être marqué remboursé, et tout régler dit d'abord ce que ça arrête. Un achat a son nom et son prix, à corriger en le touchant. Il y a moins de questions, et ta part reste à ajouter quand seuls des remboursements sont notés.
+
+### Dire ses dépenses
+
+- **« Ajoute 12 € de resto ce midi »**, tapé ou dicté, PC ou iPhone : c'est dans Mes Dépenses, avec « Annuler ». S'il manque quelque chose, ou si elle ressemble à une autre, Cortex demande.
+- **« Le resto d'hier, c'était 18 € », « mets-le en Cadeaux », « ma part c'est 10 € »** : la dépense est corrigée. « Supprime-la » attend ton oui, et « remets-la » la rend jusqu'à trente jours après.
+- **« … et mets-le dans le Tricount ».** Cortex relit le montant, le groupe et le partage, puis attend ton oui. Tu peux aussi corriger ou retirer une ligne qu'il a écrite, ou noter ton remboursement. Jamais la ligne d'un autre.
+- **« Ce virement, c'est un remboursement », « c'est entre mes comptes »** : le paiement de ta banque est rangé. Si tu parles avec tes mots à toi, Cortex redit ce qui va changer et attend ton oui.
+- **« Combien j'ai dépensé en restos ? », « qui me doit de l'argent ? »** : Cortex fait le calcul, l'assistant te le dit, et un lien ouvre l'écran au bon endroit. Un marchand mal dicté est retrouvé au son.
+
+### Assistant et voix
+
+- **Fait tout de suite, avec « Annuler » et « Modifier »** : créer ou déplacer un rendez-vous, plusieurs jours d'un coup, écrire ou compléter une note, ajouter ou cocher une tâche. S'il manque l'heure, une seule question. « Annuler » remet tout comme avant. Ton agenda par défaut est respecté. Seul ton message compte, jamais un mail ou un document.
+- **« Ok », « je valide », « les deux »** valent ton appui sur la carte, même mal entendus par l'iPhone, et même avec une autre demande dans la phrase. Un mail ou une suppression veulent un oui clair. Un paiement en ligne garde ton doigt.
+- **Un mail ne part que sur un ordre clair**, vers la personne que tu nommes et à qui tu as déjà écrit, et seulement si tu as pu l'arrêter. « Non attends » l'arrête. Une fois parti, il laisse une ligne dans la conversation.
+- **Il propose lui-même.** « Samedi midi on mange ensemble » : « Je l'ajoute à ton agenda ? », une seule fois. Une remarque sur la date te donne deux ou trois jours à toucher.
+- **Une réservation confirmée va dans l'agenda**, et « finalement, annule tout » annule des deux côtés. Si un site veut que tu te connectes, un bouton t'y mène, puis l'assistant continue seul.
+- **Il garde le fil.** « Plutôt demain » change le rendez-vous au lieu d'en ajouter un second. « Et celui d'avant ? », « et l'autre ? », « pareil » marchent. « Demain » après minuit est compris, et les heures mal dictées aussi. Pour « chaque mardi », il dit qu'il n'écrit qu'une fois.
+- **Il cherche mieux et plus vite** : en une fois dans tes notes, mails, agenda et Drive, par les mots, le sens et le son. Il ne reste plus bloqué, même juste après un démarrage, et dit « je n'ai pas trouvé » au lieu de montrer des résultats au hasard.
+- **Des réponses plus courtes** : une ou deux lignes, le reste sous « Plus de détails », les sources dessous, des boutons à toucher quand il hésite. Plus de message technique ni d'anglais. Il compare deux documents et dit lequel est le plus récent.
+- **À la voix, il parle moins** : une phrase, deux au plus. « Explique » ou « la suite » en font dire plus. Il lit la carte, demande « Je valide ? » et réécoute.
+- **iPhone, mode vocal** : c'est Cortex qui t'écoute, tu touches une fois puis tu parles. L'écoute d'Apple reste au choix (ta voix peut alors passer par ses serveurs). « Corriger » et « Répéter » rattrapent un mot mal compris, même si Cortex avait déjà agi. Sur un serveur, une meilleure oreille s'installe en plus : `scripts/vm/ears.sh`.
+- **« Dis Siri, Cortex »** : tu parles à Siri, Cortex répond par ton iPhone. Le raccourci se monte une fois, en 12 étapes (⋯, « Dis Siri, Cortex »). Il peut aussi lancer un trajet, un minuteur, un appel ou un message, si tu le veux. Chaque iPhone a sa clé, qui se retire d'un clic. Ton argent y reste fermé, sauf si tu l'allumes.
+
+### Sur le téléphone
+
+- **Écris tes notes** : le crayon change le texte, « Nouvelle note » en crée une, « Annuler » revient en arrière. Rien n'est écrasé si le PC a changé la note, et ton texte est gardé sans réseau.
+- **Tes notes par dossier**, « Cité par », « Copier le texte », tes projets et tes pages à lire.
+- **Lis une pièce jointe** (PDF, Word, tableur) dans un mail, sans télécharger le fichier.
+- **Tes bilans de semaine**, avec les semaines d'avant.
+- **Une question coupée** par le réseau ou un redémarrage revient, avec « Réessayer ». Rien ne repart tout seul.
+- **Des boutons plus faciles à toucher**, et « Ajouter » seulement quand tu vois la dépense.
+
+### Agenda et accueil
+
+- **Ton calendrier en grand**, sur le PC et le téléphone : fais défiler, touche un jour pour voir ou ajouter.
+- **Un rendez-vous s'ajoute sans agenda branché** : Cortex le garde chez lui, avec les rappels.
+- **Les flèches des jours suivants répondent tout de suite.**
+- **« Déjà dans ton agenda ? »** Cortex dit avec quoi ça se confond et demande avant d'ajouter. Un séjour ne bloque plus un rendez-vous.
+- **Une première ouverture plus calme** : trois choix, qu'on peut passer, une note de bienvenue courte et deux modèles. Réglages montre l'essentiel d'abord.
+- **Une panne, un seul message.** L'accueil dit la plus importante en une phrase, avec le bouton qui répare, et les mêmes mots partout. Une panne qui peut se réparer seule n'est dite qu'après deux heures.
+
+### Corrigé
+
+- **Une carte qui vient d'arriver ne part plus par erreur** au second appui.
+- **Un envoi dont la réponse se perd est dit clairement**, et redemander n'écrit plus en double. « Annuler » reste possible.
+- **Argent ne se fige plus** quand tu ranges beaucoup de cartes, et l'écran s'ouvre plus vite.
+- **Connexion lente** : la carte de l'assistant se voit toujours et ne s'efface plus, une tâche cochée puis décochée vite garde ton dernier geste, un rendez-vous ajouté trop tôt attend et part, et les Réglages se remplissent. Un écran choisi pendant le démarrage reste ouvert.
+- **Un mail archivé juste avant de fermer Cortex** est bien archivé.
+- **Groupes** : ce que tu tapes ne s'efface plus, et « Retirer ? » attend ton second clic.
+- **Une question ou un refus n'ajoute plus de tâche.** Les cartes finies ou passées s'en vont seules.
+- **Double clic sur « Envoyer »** : la réponse n'est plus arrêtée, le mail n'est plus annulé.
+- **Un rendez-vous changé deux fois de suite** ne dit plus « Événement introuvable ».
+- **Les propriétés avec un accent** (« échéance: ») sont lues, et les liens à côté d'une note sont bien les siens.
+- **Une panne lue par Cortex n'est plus perdue**, et une page qui s'ouvre ne manque plus une note ou une tâche changée au même moment.
+
+### Vie privée
+
+- **Ce que l'assistant lit de ton argent** : des totaux et quelques lignes. Jamais un IBAN, un motif de virement, un nom de famille ni ton solde. Ces réponses passent par le compte Claude branché à Cortex : son propriétaire peut les voir. Elles sont gardées chiffrées, et le web est fermé pendant ces questions, sauf si tu le demandes.
+- **L'assistant n'ouvre jamais le site d'une banque**, ne valide jamais une carte à ta place et ne connaît plus l'adresse du compte Claude.
+- **« Envoyer plusieurs » n'écrit plus** le nom ni le montant d'une opération de ta banque sur le disque.
+
+### Serveur et code
+
+- **Une mise à jour du serveur ne te coupe plus la parole** : elle attend que tu aies fini, et que tes mails soient partis.
+- **Un guide pour installer Cortex sur son propre serveur** (`docs/MON-SERVEUR.md`), et une page GitHub qui se lit en une minute ; l'ancien texte est dans `docs/MANUEL.md`.
+- **Développement** : des essais plus rapides et plus sûrs, une nouveauté par fichier (`changelog/`), une méthode de travail écrite (`docs/CADENCE.md`).
+
+### À savoir
+
+- L'API de Tricount n'est pas officielle : si Tricount la change, Cortex s'arrête, le dit, et tu notes à la main.
+- Siri, la banque et la meilleure oreille demandent Cortex sur un serveur.
 
 ## [1.11.0] - 2026-12-23
 

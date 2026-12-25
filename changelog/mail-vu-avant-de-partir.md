@@ -1,1 +1,0 @@
-- **Un mail demandé ne part que si tu as pu l'arrêter.** « Envoie-le » : le mail part quelques secondes après que sa carte s'affiche, ou que Cortex t'a dit à qui il va. Téléphone verrouillé trop tôt, page fermée, réponse jamais reçue : il ne part pas, sa carte attend ton clic et le dit.

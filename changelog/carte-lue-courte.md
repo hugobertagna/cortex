@@ -1,1 +1,0 @@
-- **À la voix, une carte se dit en une phrase.** « Repas chez Zoé, demain midi. Je valide ? » : fini « À valider : ajouter… » et la date en entier. L'écran garde tout. Pour un mail ou une suppression, Cortex dit toujours en entier ce qui part.

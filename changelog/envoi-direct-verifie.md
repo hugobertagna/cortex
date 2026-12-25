@@ -1,1 +1,0 @@
-- **Essais : l'envoi direct d'un mail est vérifié par le vrai geste.** Annulé, il ne part pas ; un clic prend la main ; jamais deux fois, jamais avant son heure. Avant, un essai comparait seulement les mots du code.

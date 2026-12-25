@@ -1,1 +1,0 @@
-- **Corriger une dépense en le disant.** « Le resto d'hier, c'était 18 € », « mets-le en Cadeaux », « ma part c'est 10 € », « c'était samedi » : tapé, dicté ou dit à Siri, Cortex change la dépense dans Mes Dépenses et le dit en une phrase, avec « Annuler ». Si plusieurs dépenses peuvent aller, il demande laquelle.

@@ -1,3 +1,0 @@
-- **Une réservation confirmée va toute seule dans l'agenda.** Ton « je valide » vaut pour les deux : « C'est réservé, et dans ton agenda. » Si elle y est déjà, c'est dit, jamais redemandé.
-- **Payer au salon n'est plus pris pour un paiement en ligne.** Une réservation réglée sur place se valide à la voix, le prix est dit. Un paiement en ligne, un acompte ou une carte demandée reste à toucher sur l'écran.
-- **« C'est valide » compte comme un oui**, pour toutes les cartes que Cortex vient de dire ensemble.

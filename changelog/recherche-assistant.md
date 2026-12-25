@@ -1,1 +1,0 @@
-- **L'assistant trouve du premier coup, même un nom mal entendu.** Demande comme tu parles : « le mail de la semaine dernière », « avant Noël », un nom que la dictée a déformé. Il regarde en une fois tes notes, tes mails, ton agenda et ton Drive, par les mots, par le sens et par le son, au lieu de chercher plusieurs fois. S'il n'y a rien de net, il le dit tout de suite.

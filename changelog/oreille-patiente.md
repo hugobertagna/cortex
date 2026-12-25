@@ -1,1 +1,0 @@
-- **iPhone, mode vocal : c'est Cortex qui t'écoute, à chaque phrase.** Tu touches une fois pour ouvrir, puis tu parles sans rien toucher. L'écoute d'Apple n'entendait souvent rien dans une page, sans le dire : elle ne sert plus que si tu la choisis dans ⋯ → « Qui m'écoute ». Si le micro ne donne rien, Cortex te le dit.

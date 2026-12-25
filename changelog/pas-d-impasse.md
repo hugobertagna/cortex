@@ -1,1 +1,0 @@
-- **Plus d'écran qui ne mène à rien.** Sur le téléphone, l'onglet Argent vient quand Mes Dépenses, un Tricount, un groupe ou ta banque est branché ; avant, une ligne dans ⋯ dit quoi relier. Un écran vide de mails ou d'agenda a un bouton pour brancher. « Argent » se trouve par Ctrl+P.

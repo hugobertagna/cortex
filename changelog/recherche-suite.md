@@ -1,2 +1,0 @@
-- **« Et celui d'avant ? », « et la guitare ? » : l'assistant garde le fil.** Il redit la question entière avant de chercher, au lieu de chercher des mots vides et de te rendre n'importe quoi.
-- **L'assistant répond plus vite quand il a déjà trouvé.** Il n'attend plus Google qu'un court instant, sauf si tu parles d'un fichier. Et il dit plus souvent « rien de net » quand le mot important manque.

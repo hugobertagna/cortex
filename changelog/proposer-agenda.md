@@ -1,1 +1,0 @@
-- **« Samedi midi on mange chez Paul » : Cortex demande « Je l'ajoute à ton agenda ? ».** Une seule fois par rendez-vous, et jamais s'il y est déjà. « Oui » suffit, à la voix aussi.

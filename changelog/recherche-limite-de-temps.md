@@ -1,2 +1,0 @@
-- **L'assistant ne reste plus bloqué sur une recherche.** Google a 1,5 seconde au plus pour répondre, le reste répond sans lui. Juste après un démarrage, l'assistant répond avec ce qui est déjà lu et le dit. La recherche prend aussi moins de mémoire.
-- **« Je n'ai pas trouvé », au lieu de seize résultats au hasard.** Un seul mot courant en commun ne compte plus comme une réponse.

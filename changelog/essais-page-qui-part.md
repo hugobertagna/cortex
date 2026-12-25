@@ -1,1 +1,0 @@
-- **Essais plus sûrs.** Deux essais d'écran attendent la page au lieu de la prendre de vitesse.

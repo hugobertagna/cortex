@@ -1,1 +1,0 @@
-- **La recherche de l'assistant répond tout de suite après un redémarrage.** Avec beaucoup de mails, Cortex mettait plusieurs minutes à relire leurs longues lignes avant de pouvoir chercher.

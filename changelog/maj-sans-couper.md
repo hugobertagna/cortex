@@ -1,1 +1,0 @@
-- **Une mise à jour ne te coupe plus la parole.** Le serveur attend que tu aies fini de parler à Cortex, et que tes mails soient partis, avant d'installer une nouvelle version. Le carnet de santé dit qu'elle est prête.

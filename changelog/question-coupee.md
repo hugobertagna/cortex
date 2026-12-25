@@ -1,1 +1,0 @@
-- **Une question coupée revient sur le téléphone.** Si Cortex redémarre ou si le réseau lâche pendant ta question, elle est encore là quand tu rouvres la page, avec « Réessayer ». Rien ne repart tout seul, et le bouton n'apparaît pas si quelque chose avait déjà été écrit.

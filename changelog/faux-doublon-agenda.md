@@ -1,1 +1,0 @@
-- **Un séjour ne bloque plus un rendez-vous.** « C'est déjà dans l'agenda » ne vient plus d'un événement de toute la journée, ni de celui du lendemain, et la date s'affiche bien.

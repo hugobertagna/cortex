@@ -1,1 +1,0 @@
-- **Groupes : ce que tu tapes ne s'efface plus.** Si Cortex relisait un groupe au moment où tu commençais à écrire un montant, il disparaissait. La relecture attend maintenant que tu aies fini.

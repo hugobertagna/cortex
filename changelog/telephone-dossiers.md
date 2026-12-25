@@ -1,1 +1,0 @@
-- **Tes notes par dossier, sur le téléphone.** « Dossiers », dans Notes, ouvre tes dossiers un par un ; Retour remonte d'un niveau.

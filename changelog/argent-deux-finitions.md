@@ -1,2 +1,0 @@
-- **« Oui, la même » d'un achat vu dans un mail s'annule.** « Annuler » juste après rend la carte, comme pour Tricount. Rien ne change dans Mes Dépenses.
-- **Un achat payé en entier pour quelqu'un d'autre : la carte de la banque ne demande plus rien.** Le paiement se lit dans « Mon compte », « Payé pour Ana », et « L'ajouter quand même » rend sa carte. Dans le doute, la question reste.

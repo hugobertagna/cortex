@@ -1,1 +1,0 @@
-- **Écris tes notes sur ton téléphone.** Le crayon d'une note change son texte, « Nouvelle note » en crée une, et « Annuler » revient en arrière. Si la note a changé sur le PC entre-temps, rien n'est écrasé ; sans réseau, ton texte est gardé et t'attend en haut de Notes.

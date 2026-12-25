@@ -1,1 +1,0 @@
-- **Connexion lente : la carte de l'assistant se voit toujours.** Une question posée juste à l'ouverture pouvait préparer un mail ou un rendez-vous sans que sa carte s'affiche, ni « Annuler l'envoi » pendant le compte à rebours. PC et téléphone.

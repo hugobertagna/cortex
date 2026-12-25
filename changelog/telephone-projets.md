@@ -1,1 +1,0 @@
-- **Tes projets et tes pages à lire, sur le téléphone.** « Projets » et « À lire », dans Notes : où en est chaque projet et sa prochaine tâche, et les pages que tu as gardées. Touche-les pour les ouvrir.

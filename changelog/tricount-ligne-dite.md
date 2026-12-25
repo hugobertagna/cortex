@@ -1,1 +1,0 @@
-- **Corriger ou retirer sa ligne d'un Tricount, en le disant.** « Dans le Tricount, le pain c'était 12 € », « retire le pain du Tricount » : Cortex redit ce qui change, puis un seul oui, qui corrige aussi Mes Dépenses. « Annule » la remet. Il ne touche qu'aux lignes qu'il a écrites pour toi, jamais à celle d'un autre.

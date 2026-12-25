@@ -1,1 +1,0 @@
-- **Des promesses exactes.** Les Réglages disaient que rien ne change « sans ton clic » : depuis que l'assistant fait tout de suite une demande claire, c'est « sans que tu le demandes ». La documentation du serveur montre une adresse d'exemple.
