@@ -92,7 +92,7 @@ function pendDraw() {
   }
   const errors = [...new Set(Object.values(pend.errors))].filter((t) => !down || ![pend.errors.mailsWhy, pend.errors.bankWhy].includes(t));
   const say = window.CortexPending.downHtml(down) + errors.map(pendSayHtml).join('');
-  if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
+  if ($('#pendSay').dataset.was !== say) { $('#pendSay').dataset.was = say; $('#pendSay').innerHTML = say; } // relu sans rien de neuf : le bouton reste sous le doigt
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
   $('#pendTitle').textContent = pend.from ? 'Mon compte' : 'À valider';
   $('#spPile').hidden = pend.kind !== 'spend';

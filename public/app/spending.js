@@ -272,7 +272,7 @@ function drawSpendList() {
     ...(bankState.data?.shut ? [] : window.CortexBankCards.says(spendSrc().bank, d?.error)) // verrouillée : dit à la place des lignes
       .map((x) => [lead('Ta banque', x.text), x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
   ].filter(Boolean).map(([text, act, label, cls]) => `<div class="c-say${cls}">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-sp-do="${act}">${label}</button></div>`).join('');
-  if ($('#spSay').innerHTML !== says) $('#spSay').innerHTML = says;
+  if ($('#spSay').dataset.was !== says) { $('#spSay').dataset.was = says; $('#spSay').innerHTML = says; } // relu sans rien de neuf : le bouton reste sous la main
 }
 listKeys($('#spList'));
 $('#spendView').addEventListener('click', async (e) => {
