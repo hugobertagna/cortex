@@ -275,7 +275,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text,
     // appointments, tasks, expenses of the mails: to their place, or a card (lib/mail-actions.js)
     onActions: async (acts) => {
-      const calendar = actionsLib.pickCalendar(actionsLib.writableCalendars(accounts.list()), accounts.favoriteCalendar());
+      const calendar = actionsLib.pickCalendar(actionsLib.writableCalendars(accounts.agendas()), accounts.favoriteCalendar());
       const r = await mailRoute(acts, {
         store: mailActions, calendar, events: agendaEvents(), freshEvents: freshAgenda, now: Date.now(),
         subjectOf: (id) => vault.items.get(id)?.mail?.subject || '',
