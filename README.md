@@ -22,7 +22,7 @@ Ensuite, si tu veux :
 
 - **l'assistant** a besoin d'un compte Claude (un abonnement payant chez Anthropic) ou d'une clé API ;
 - **tes mails et ton agenda** se branchent dans Réglages → Mails et agendas (Google, iCloud, Outlook) ;
-- **ton téléphone** a besoin d'un Cortex qui reste allumé : [un serveur à toi](scripts/vm/README.md), ou un PC.
+- **ton téléphone** a besoin d'un Cortex qui reste allumé : [un serveur à toi](docs/MON-SERVEUR.md), ou un PC.
 
 macOS et Linux : dans le navigateur, depuis le code ([comment faire](docs/MANUEL.md#option-3--mode-navigateur-windows-macos-linux)).
 
@@ -42,6 +42,7 @@ L'assistant ne supprime rien pour toujours, et n'écrit à quelqu'un que si tu l
 ## Pour aller plus loin
 
 - [Le manuel](docs/MANUEL.md) : tout ce que Cortex sait faire, les raccourcis, l'installation depuis le code.
+- [Ton Cortex, sur ton serveur](docs/MON-SERVEUR.md) : pour l'avoir sur ton téléphone, pas à pas.
 - [Participer](CONTRIBUTING.md) et [ce qui change à chaque version](CHANGELOG.md).
 
 Cortex est gratuit, sous licence [MIT](LICENSE), sauf `editor/onlyoffice/` (AGPL-3.0) : [le détail](docs/MANUEL.md#licence).
