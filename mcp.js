@@ -696,7 +696,7 @@ function handle(msg) {
     case 'tools/call': {
       try {
         return Promise.resolve(callTool(params?.name, params?.arguments || {})).then(
-          (out) => reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] }),
+          (out) => reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out) }] }),
           (e) => reply(id, { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true }),
         );
       } catch (e) {
