@@ -1,0 +1,1 @@
+- **Dans Tricount, le groupe voit que c'est toi qui as ajouté la ligne.** Avant, la notification nommait le premier membre de la liste. Aucun nom du groupe ne change.

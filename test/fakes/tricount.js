@@ -38,7 +38,7 @@ function sample() {
 function fake() {
   // joined : le tricount est synchronisé ; made : id de création → uuid ; dead : uuid retirés ; lose : 'before' (la demande se
   // perd), 'after' (elle arrive, la réponse se perd)
-  const st = { registry: sample(), seen: [], installs: new Map(), session: null, n: 0, override: null, joined: false, made: new Map(), dead: new Set(), lose: null };
+  const st = { registry: sample(), seen: [], installs: new Map(), session: null, n: 0, override: null, joined: false, active: null, authors: new Map(), made: new Map(), dead: new Set(), lose: null };
   const line = (uuid) => st.registry.all_registry_entry.find((x) => x.RegistryEntry.uuid === uuid);
   const server = http.createServer((req, res) => {
     let body = '';
@@ -62,6 +62,19 @@ function fake() {
         st.session = 'SESSION-secret-' + ++st.n;
         return out(200, { Response: [{ Id: { id: 1 } }, { TokenDevice: { token: inst.device } }, { Token: { token: st.session } }, { UserPerson: { id: 42, session_timeout: 604800 } }] });
       }
+      // le membre de cette installation : ceux d'avant perdent leur nom si toute la liste ne part pas avec
+      if (req.method === 'PUT' && u.pathname === '/v1/user/42/registry/7') {
+        if (auth !== st.session) return no(401, 'Insufficient authentication');
+        if (!st.joined) return no(404, 'Registry with id 7 not found');
+        const b = JSON.parse(body);
+        const all = st.registry.memberships.map((m) => m.RegistryMembershipNonUser);
+        assert.deepStrictEqual(Object.keys(b).sort(), ['membership_uuid_active', 'memberships']);
+        assert.deepStrictEqual(b.memberships.map((m) => m.uuid), all.map((m) => m.uuid), 'tous les membres');
+        for (const [i, m] of b.memberships.entries()) { all[i].alias.display_name = m.alias.name; all[i].alias.pointer.name = m.alias.name; }
+        st.renames?.(all);
+        st.active = b.membership_uuid_active;
+        return out(200, { Response: [{ Id: { id: 7 } }] });
+      }
       const write = /^\/v1\/user\/42\/registry(-synchronization|\/7\/registry-entry(?:\/(\d+))?)$/.exec(u.pathname);
       if (write && ((req.method === 'POST' && !write[2]) || (['DELETE', 'PUT'].includes(req.method) && write[2]))) {
         if (auth !== st.session) return no(401, 'Insufficient authentication');
@@ -70,6 +83,7 @@ function fake() {
         if (write[1] === '-synchronization') {
           assert.deepStrictEqual(b, { all_registry_active: [{ public_identifier_token: LINK }], all_registry_archived: [], all_registry_deleted: [] }, 'ce seul tricount');
           st.joined = true;
+          st.active = st.registry.memberships[0].RegistryMembershipNonUser.uuid; // d'office, à chaque fois : le premier (vu le 25 décembre 2026)
           return out(200, { Response: [{ RegistrySynchronization: { all_registry_active: [] } }] });
         }
         if (!st.joined) return no(404, 'Registry with id 7 not found');
@@ -86,6 +100,7 @@ function fake() {
             st.keeps?.(b); // Tricount garde autre chose que ce qu'il a reçu
             const who = (x) => st.registry.memberships.find((m) => m.RegistryMembershipNonUser.uuid === x);
             st.made.set(id, b.uuid);
+            st.authors.set(b.uuid, st.active); // ce que dit la notification au groupe
             st.registry.all_registry_entry.push(entry(b.uuid, { id, type_transaction: b.type_transaction, description: b.description, date: b.date, category: b.category, amount: b.amount, membership_owned: who(b.membership_uuid_owner), allocations: b.allocations.map((a) => [who(a.membership_uuid), a.amount]) }));
           }
         } else if (req.method === 'PUT') { // les champs envoyés seulement ; le reste garde sa valeur
