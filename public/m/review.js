@@ -177,8 +177,9 @@ function onLive(ev) {
   if (ev.type === 'spending' || ev.type === 'tricount') moneyReload();
   // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
   if (typeof window.pendChanged === 'function') window.pendChanged(ev);
-  if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(onLive.t); onLive.t = setTimeout(loadDay, 300); }
-  if ((ev.type === 'change' || ev.type === 'accounts') && state.view === 'mails') mailsChanged();
+  if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'mail-rules', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(onLive.t); onLive.t = setTimeout(loadDay, 300); }
+  if (['change', 'accounts', 'mail-rules'].includes(ev.type) && state.view === 'mails') mailsChanged();
+  if (ev.type === 'mail-rules' && !moreBox.hidden) window.CortexMailRules.load();
   if ((ev.type === 'tasks' || ev.type === 'change') && onScreen().el === notes) notesChanged(ev.ids);
 }
 

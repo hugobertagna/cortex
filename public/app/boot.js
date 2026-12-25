@@ -114,10 +114,11 @@ function readAgain() {
   diskChanged(null).catch(() => {}); // coupé de nouveau : relu au prochain branchement
 }
 async function onLive(msg) {
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'accounts', 'tasks'].includes(msg.type)) pendingChanged(); // « À valider »
+  if (['actions', 'mail-actions', 'mail-rules', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'accounts', 'tasks'].includes(msg.type)) pendingChanged(); // « À valider »
   groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
   // réparé, ou tombé en panne : le message de l'accueil suit ; Mes Dépenses parle souvent, seulement si sa clé attend
   if (msg.type === 'bank' || msg.type === 'onedrive' || (msg.type === 'spending' && cortexNeeds.needs().some((n) => n.id === 'money'))) cortexNeeds.soon();
+  if (msg.type === 'mail-rules') { mailsChanged(); if (!$('#prefsMailRules').hidden) window.CortexMailRules.load(); return; } // des mails rangés, une règle arrêtée
   if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
   if (msg.type === 'spending' || msg.type === 'bank') window.CortexAssistantMoney.changed();
   if (msg.type === 'assistant-money') { window.CortexAssistantMoney.event(msg); return; }

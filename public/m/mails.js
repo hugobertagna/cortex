@@ -11,12 +11,13 @@ const moreMail = $('#moreMail');
 const boxBox = $('#boxBox');
 const MI = window.CortexIcons.icon;
 const WAIT = 5000; // le temps d'annuler
-const ml = { items: [], boxes: [], next: null, box: '', seq: 0, more: false, error: '', loaded: false, at: null, undone: [] }; // undone : archivés ou jetés, mais la boîte a refusé quand cette page n'était plus là
+const ml = { items: [], boxes: [], next: null, box: '', folder: '', seq: 0, more: false, error: '', loaded: false, at: null, undone: [] }; // undone : archivés ou jetés, mais la boîte a refusé quand cette page n'était plus là
 const mailHidden = new Set(); // archivés ou jetés d'ici : partis de la liste, avant même la réponse de la boîte
 const cur = { id: null, n: null, row: null, seq: 0 }; // le mail ouvert
 
 const whoOf = (from) => { const p = CortexMail.person(from); return p.name || p.address || 'Expéditeur inconnu'; };
 const boxOf = (id) => ml.boxes.find((b) => b.id === id);
+const atPlace = () => (ml.box ? '&box=' + encodeURIComponent(ml.box) : '') + (ml.folder ? '&folder=' + encodeURIComponent(ml.folder) : ''); // une boîte, ou un de ses dossiers (lib/mail-rules.js)
 const mailTime = (d) => d.getTime() || 0;
 // à minuit près : aujourd'hui, hier, plus tôt, puis par année
 function mailWhen(date, now = new Date()) {
@@ -67,6 +68,7 @@ function drawMails() {
   if (!items.length && !ml.error) {
     if (!ml.loaded) html = SKELETON;
     else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Branche Gmail ou Outlook : tes mails arrivent ici.', '<button type="button" class="c-b main" data-full>Brancher une boîte</button>');
+    else if (ml.folder) html += mailVoid('Rien dans ce dossier', 'Les mails rangés ici arrivent à la prochaine lecture de ta boîte.');
     else if (!$('#msay').innerHTML) html += ml.boxes.some((b) => b.syncing) ? mailVoid('Cortex lit ta boîte', 'Les premiers mails arrivent dans un instant.') : mailVoid('Rien dans ta boîte de réception', 'Un mail archivé se retrouve par la loupe.');
   }
   if (ml.next && items.length) html += `<div class="mnext">${ml.more ? '<span class="c-spin"></span>' : '<button type="button" class="c-b" data-mnext>Voir la suite</button>'}</div>`;
@@ -76,7 +78,7 @@ function drawMails() {
   const stop = back || rows.find((b) => b.dataset.mid === ml.at) || rows[0];
   if (stop) stop.tabIndex = 0;
   if (back) back.focus({ preventScroll: true });
-  $('#boxes').hidden = state.view !== 'mails' || ml.boxes.length < 2;
+  $('#boxes').hidden = state.view !== 'mails' || (ml.boxes.length < 2 && !ml.boxes[0]?.folders?.length);
 }
 const mailButtons = () => [...mlist.querySelectorAll('.ml')];
 // quiet : relue derrière l'écran (un mail arrivé) ; la suite déjà chargée reste
@@ -84,13 +86,14 @@ async function loadMails() {
   needs.fresh(60e3); // ce qui en sort redessine l'écran (changed, public/m/day.js)
   const seq = ++ml.seq;
   let r;
-  try { r = await getJson('/api/mails?limit=50' + (ml.box ? '&box=' + encodeURIComponent(ml.box) : '')); } catch (e) {
+  try { r = await getJson('/api/mails?limit=50' + atPlace()); } catch (e) {
     if (seq !== ml.seq || e.name === 'AbortError') return;
-    if (e.status === 404 && ml.box) { ml.box = ''; ml.items = []; drawFrame(); loadMails(); return; } // la boîte a été retirée
+    if (e.status === 404 && ml.box) { ml.box = ml.folder = ''; ml.items = []; drawFrame(); loadMails(); return; } // la boîte a été retirée
     ml.error = said(e).message; drawMails();
     return;
   }
   if (seq !== ml.seq) return;
+  if (ml.folder && !r.boxes.find((b) => b.id === ml.box)?.folders?.some((f) => f.name === ml.folder)) { ml.folder = ''; ml.items = []; drawFrame(); loadMails(); return; } // vidé : ses mails sont revenus
   const last = r.items[r.items.length - 1];
   const ids = new Set(r.items.map((x) => x.id));
   const older = r.next && last ? ml.items.filter((x) => !ids.has(x.id) && new Date(x.date) <= new Date(last.date)) : [];
@@ -106,7 +109,7 @@ async function moreMails(asked = false) {
   const { seq } = ml;
   ml.more = true;
   let r;
-  try { r = await getJson(`/api/mails?limit=50&before=${encodeURIComponent(ml.next)}${ml.box ? '&box=' + encodeURIComponent(ml.box) : ''}`); } catch (e) {
+  try { r = await getJson(`/api/mails?limit=50&before=${encodeURIComponent(ml.next)}${atPlace()}`); } catch (e) {
     if (seq !== ml.seq || e.name === 'AbortError') return;
     ml.more = false; drawMails(); // « Voir la suite » reste
     if (asked) toast(said(e).message, 5000);
@@ -119,7 +122,7 @@ async function moreMails(asked = false) {
   drawMails();
 }
 registerScreen('mails', {
-  el: mailsEl, title: () => esc(boxOf(ml.box)?.label || 'Mails'), search: () => goScreen('notes', { search: true, kind: 'mails' }), // la recherche de tout Cortex, sur « Mails »
+  el: mailsEl, title: () => esc(ml.folder || boxOf(ml.box)?.label || 'Mails'), search: () => goScreen('notes', { search: true, kind: 'mails' }), // la recherche de tout Cortex, sur « Mails »
   open: () => { drawMails(); loadMails(); },
   again: () => { mailsEl.scrollTop = 0; }, close: () => { $('#boxes').hidden = true; },
 });
@@ -151,15 +154,18 @@ function mailsChanged() { clearTimeout(ml.live); ml.live = setTimeout(() => { if
 // ---------- quelle boîte ----------
 const closeBoxes = () => closePanel('boxes', boxBox);
 $('#boxes').addEventListener('click', () => {
-  $('#boxList').innerHTML = [{ id: '', label: 'Toutes les boîtes', user: '' }, ...ml.boxes].map((b) => `<button type="button" class="act" data-box="${esc(b.id)}"${b.id === ml.box ? ' aria-current="true"' : ''}>${MI(b.id === ml.box ? 'check' : 'folder')}<span>${esc(b.label)}${b.user && b.user !== b.label ? `<small>${esc(b.user)}</small>` : ''}</span></button>`).join('');
+  const many = ml.boxes.length > 1;
+  const row = (box, folder, label, small) => { const on = box === ml.box && folder === ml.folder; return `<button type="button" class="act" data-box="${esc(box)}" data-folder="${esc(folder)}"${on ? ' aria-current="true"' : ''}>${MI(on ? 'check' : folder ? 'folder' : 'mail')}<span>${esc(label)}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`; };
+  $('#boxList').innerHTML = row('', '', many ? 'Toutes les boîtes' : 'Boîte de réception') + ml.boxes.map((b) => (many ? row(b.id, '', b.label, b.user !== b.label && b.user) : '')
+    + (b.folders || []).map((f) => row(b.id, f.name, f.name, [many && b.label, f.unseen && `${f.unseen} non lu${f.unseen > 1 ? 's' : ''}`].filter(Boolean).join(', '))).join('')).join('');
   openPanel('boxes', boxBox, closeBoxes);
 });
 $('#boxList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-box]');
   if (!b) return;
   closeBoxes();
-  if (b.dataset.box === ml.box) return;
-  Object.assign(ml, { box: b.dataset.box, items: [], next: null, loaded: false, error: '' });
+  if (b.dataset.box === ml.box && b.dataset.folder === ml.folder) return;
+  Object.assign(ml, { box: b.dataset.box, folder: b.dataset.folder, items: [], next: null, loaded: false, error: '' });
   drawFrame(); drawMails(); loadMails();
 });
 
@@ -208,7 +214,9 @@ function drawMailBar() {
   const b = curBox();
   const off = !navigator.onLine;
   $('#mReply').hidden = $('#mAll').hidden = $('#mFwd').hidden = !b?.reply;
-  $('#mArchive').hidden = $('#mRead').hidden = $('#mTrash').hidden = !b?.tidy;
+  $('#mRead').hidden = $('#mTrash').hidden = !b?.tidy;
+  $('#mArchive').hidden = !b?.tidy || Boolean(ml.folder && cur.row); // dans un dossier : déjà hors de la boîte de réception
+  $('#mRule').hidden = !['gmail', 'outlook'].includes(b?.type);
   $('#mArchive').disabled = $('#mRead').disabled = $('#mTrash').disabled = off;
   $('#mReplyText').textContent = keptReply(cur.id) ? 'Reprendre ta réponse' : 'Répondre';
   $('#mMore').disabled = $('#mAsk').disabled = $('#mTask').disabled = !cur.n;
@@ -293,6 +301,11 @@ $('#mRead').addEventListener('click', async () => {
   closeMoreMail();
   try { await mailPost('/api/mail/tidy', { id: cur.id, op: 'read' }); toast('Marqué comme lu dans ta boîte.'); } catch (e) { toast(`Pas marqué comme lu : ${said(e).message}`, 6000); }
 });
+// la carte de « À valider », en page par-dessus le mail (public/mail-rules-view.js)
+const ruleBox = $('#ruleBox');
+const closeRule = () => closePanel('rule', ruleBox);
+$('#mRule').addEventListener('click', () => { closeMoreMail(); openPanel('rule', ruleBox, closeRule); window.CortexMailRules.ask($('#ruleIn'), { ...autoSortHost, close: closeRule }, cur.id); });
+$('#ruleBack').addEventListener('click', closeRule);
 $('#mTrash').addEventListener('click', () => { $('#mSureText').textContent = `Le mail ira dans la corbeille de ${curBox()?.label || 'ta boîte'}. Tu pourras l'y reprendre.`; sure(true); $('#mTrashNo').focus(); });
 $('#mTrashNo').addEventListener('click', closeMoreMail);
 $('#mTrashYes').addEventListener('click', () => { const { id } = cur; const title = $('#mailTitle').textContent; closeMoreMail(); closeMail(); tidyLater(id, 'trash', title); });

@@ -9,7 +9,7 @@ const PEND_KINDS = { spend: 'Dépenses', ...window.CortexPending.GROUPS };
 function pendItems() {
   const { mails, tri, bank, cards, found, me } = pend.data;
   const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null, bank: bank?.connected && bank.account?.connected ? bank : null };
-  const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [] });
+  const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [], rule: cards?.rule });
   return { src, spend: window.CortexSpending.items(src), rest };
 }
 // ce qui ne pose pas de question : dans un lot (public/spend-lots.js), ou trop vieux ; la carte choisie sur sa ligne, ou commencée, se montre quand même
@@ -180,7 +180,7 @@ function pendClose() { closePanel('pend', pendBox); pend.from = false; if (state
 function pendChanged(ev) {
   if (ev.type === 'spend-batch') { pend.batch?.event(ev); return; }
   acEvent(ev);
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'subscriptions'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
+  if (['actions', 'mail-actions', 'mail-rules', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'subscriptions'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }
 $('#pendBack').addEventListener('click', () => pendClose());
 // un achat vu dans un mail et pas sur le compte : sous les cartes, et sous « Mon compte »

@@ -229,12 +229,17 @@
   <textarea id="wText" aria-label="Texte de la note" placeholder="Écris ta note"></textarea>
   <div class="wlow"><button type="button" class="c-b danger" id="wDrop" hidden>Abandonner</button></div>
 </section>
-<div id="boxBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="boxTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="boxTitle">Quelle boîte ?</h2><div id="boxList" class="acts"></div></div></div>
+<div id="boxBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="boxTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="boxTitle">Boîtes et dossiers</h2><div id="boxList" class="acts"></div></div></div>
 <div id="moreMail" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="moreMailTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="moreMailTitle" class="c-cut"></h2>
-  <div id="mActs" class="acts"><button type="button" class="act" id="mAll"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l-5.5 5.5L12 17M7.5 6 2 11.5 7.5 17M7 11.5h8a5.5 5.5 0 0 1 5.5 5.5v1.5"/></svg><span>Répondre à tous</span></button><button type="button" class="act" id="mFwd"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg><span>Transférer</span></button><button type="button" class="act" id="mRead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Marquer comme lu</span></button><button type="button" class="act" id="mRaw"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span>Texte d'origine</span></button><button type="button" class="act bad" id="mTrash"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.8 12.500h9.400L17.5 7"/></svg><span>Mettre à la corbeille</span></button></div>
+  <div id="mActs" class="acts"><button type="button" class="act" id="mAll"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l-5.5 5.5L12 17M7.5 6 2 11.5 7.5 17M7 11.5h8a5.5 5.5 0 0 1 5.5 5.5v1.5"/></svg><span>Répondre à tous</span></button><button type="button" class="act" id="mFwd"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg><span>Transférer</span></button><button type="button" class="act" id="mRead"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Marquer comme lu</span></button><button type="button" class="act" id="mRule" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg><span>Ranger les mails de cet expéditeur</span></button><button type="button" class="act" id="mRaw"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span>Texte d'origine</span></button><button type="button" class="act bad" id="mTrash"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.8 12.500h9.400L17.5 7"/></svg><span>Mettre à la corbeille</span></button></div>
   <div id="mSure" hidden><p id="mSureText"></p><div class="row"><button type="button" class="c-b" id="mTrashNo">Garder</button><button type="button" class="c-b danger" id="mTrashYes">Mettre à la corbeille</button></div></div>
 </div></div>
 <div id="fileBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="fileTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="fileTitle">Joindre un fichier</h2><input id="fq" type="search" placeholder="Nom du fichier" aria-label="Chercher un PDF ou un document de ton cerveau" autocomplete="off"><div id="flist" class="acts" aria-live="polite"></div></div></div>
+<!-- « Ranger les mails de cet expéditeur » (public/mail-rules-view.js), par-dessus le mail -->
+<section id="ruleBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="ruleTitle">
+  <div class="bar"><button type="button" class="icon" id="ruleBack" aria-label="Retour au mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="ruleTitle" tabindex="-1">Ranger ses mails à part</h2></div>
+  <div class="scr pend"><div id="ruleIn" class="pend-pile"></div></div>
+</section>
 <!-- ⋯ : une page (public/m/settings.js) ; ses feuilles s'ouvrent par-dessus -->
 <section id="moreBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="moreTitle">
   <div class="bar"><button type="button" class="icon" id="moreBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="moreTitle" tabindex="-1">Réglages</h2></div>
@@ -260,6 +265,7 @@
     </div>
     <div class="band"><button type="button" class="opt" id="bankBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4.500l8 5zM6.500 10v7M10.200 10v7M13.800 10v7M17.500 10v7M4 19.500h16"/></svg><span class="grow"><b>Banque</b><small id="bankLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
     <div class="band"><button type="button" class="opt" id="moneyWire" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="grow"><b>Argent</b><small>Rien de branché. Relier Mes Dépenses ou Tricount</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
+    <div class="band" id="moreRules"></div>
     <div class="band" id="moreAuto"></div>
     <div class="band" id="moreAutoAdd"></div>
     <div class="band" id="moreTriPart" hidden></div>
@@ -399,6 +405,7 @@
 <script src="/send-seen.js"></script>
 <script src="/desk-link.js"></script>
 <script src="/pending-view.js"></script>
+<script src="/mail-rules-view.js"></script>
 <script src="/direct.js"></script>
 <script src="/auto-sort.js"></script>
 <script src="/auto-add.js"></script>

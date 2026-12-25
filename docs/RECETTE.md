@@ -149,6 +149,7 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Mails rangés à part** (vraie boîte Gmail) : accepter une carte sur un petit expéditeur ; dans Gmail, l'étiquette y est, ses mails ont quitté la boîte de réception et restent non lus ; un mail suivant va au même endroit à la lecture d'après ; « Tout remettre dans la boîte de réception » (Réglages) les rend tous. Dans Mails, les dossiers que Gmail avait déjà s'ouvrent comme une boîte.
 - [ ] **« Dis Siri, Cortex »** (vrai iPhone, Tailscale allumé, vrai Claude ; les suites n'ont rien d'Apple), dans cet ordre :
   - monter le raccourci avec la page de l'iPhone (⋯, « Dis Siri, Cortex ») : noter chaque nom d'action qui n'est pas celui écrit, et si une voix de Siri est proposée dans « Énoncer le texte » ;
   - à la main, déverrouillé : une question courte, puis une autre qui la suit, puis « merci » ;
