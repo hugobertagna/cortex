@@ -1,6 +1,6 @@
 # Le manuel de Cortex
 
-Tout ce que Cortex sait faire, en détail. Pour savoir ce que c'est et l'installer, la [page d'accueil](../README.md) suffit.
+Tout ce que Cortex sait faire, en détail. Pour savoir ce que c'est et l'installer, la [page d'accueil](../README.md) suffit. Pour le mettre sur ton propre serveur : [Ton Cortex, sur ton serveur](MON-SERVEUR.md).
 
 ## Sommaire
 
