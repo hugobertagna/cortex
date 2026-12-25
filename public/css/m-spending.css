@@ -5,7 +5,7 @@
 #pendKinds .c-chip { flex: none; min-height: 44px; padding: 0 16px; font-size: 15px; background: var(--card); } #pendKinds .c-chip[aria-pressed="true"] { background: var(--accent); }
 #pendSay .c-say { margin-bottom: 12px; font-size: 15px; } #pendSay .c-b { min-height: 44px; margin-top: 8px; background: var(--card); }
 .pend > .pend-pile { flex: 1 0 auto; display: flex; flex-direction: column; } .pend-pile[hidden] { display: none !important; }
-.pend .c-pos { min-height: 44px; margin-bottom: 6px; font-size: 14.5px; } .pend .c-pos .c-ib { width: 44px; height: 44px; } .pend .c-pos .c-b { min-height: 44px; color: var(--accent); } .pend .c-pos .c-cut { white-space: normal; line-height: 1.3; } @media (max-width: 330px) { .pend .c-pos { flex-wrap: wrap; } .pend .c-pos .c-cut { order: 1; flex-basis: 100%; } }
+.pend .c-pos { min-height: 44px; margin-bottom: 6px; font-size: 14.5px; } .pend .c-pos .c-ib { width: 44px; height: 44px; } .pend .c-pos .c-b { min-height: 44px; color: var(--accent); } .pend .c-pos .c-cut { white-space: normal; line-height: 1.3; } .pend .c-pos { flex-wrap: wrap; gap: 0 8px; } .pend .c-pos .c-num { flex: 1; } .pend .c-pos .c-cut { order: 1; flex: 1 0 100%; } /* ce qui vient d'être fait : sa ligne à lui */
 .pend .c-pile { flex: 1 0 auto; display: grid; margin-bottom: calc(18px + env(safe-area-inset-bottom)); } .pend .c-pile[hidden] { display: none; }
 /* la carte prend la page : ses boutons restent en bas de l'écran, même quand elle est courte */
 .pend .c-card { min-width: 0; padding: 18px 16px 0; grid-template-columns: minmax(0, 1fr); align-items: stretch; overflow-wrap: anywhere; font-size: 15.5px; }
