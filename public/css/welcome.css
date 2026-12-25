@@ -1,5 +1,5 @@
 /* « Tu veux commencer par quoi ? » (public/welcome.js) : la première ouverture, PC et téléphone */
-.welcome { display: grid; justify-items: start; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--st-tile); color: var(--fg); }
+.welcome { display: grid; align-content: start; justify-items: start; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--st-tile); color: var(--fg); }
 .welcome[hidden] { display: none; }
 .welcome h2 { margin: 0; font-size: 18px; }
 .w-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; width: 100%; }
@@ -7,3 +7,4 @@
 .w-ways button:hover b { color: var(--accent); }
 .w-ways span { color: var(--fg2); font-size: 13.5px; }
 .welcome > .c-b { min-height: 40px; }
+#day .welcome { border: 0; border-radius: 0; } /* au téléphone : bord à bord, comme la journée */
