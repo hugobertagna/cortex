@@ -182,6 +182,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - « ajoute douze euros cinquante de courses » dicté : le montant est juste ;
   - « ajoute 40 € de resto partagé avec … » : il demande ta part ;
   - « ajoute dentiste demain à 15 h » et « ajoute du pain à ma liste » : comme avant, rien dans Mes Dépenses.
+- [ ] **Outils de l'assistant dans l'appli installée** (Cortex de ce PC, compte Claude ; la suite `unpacked` suit les fichiers chargés, sans lancer l'application) : « cherche … dans mes notes » trouve une vraie note, « j'ai quoi demain ? » lit l'agenda, et le texte d'un PDF se lit toujours.
 - [ ] **Réponses de l'assistant** (vrai Claude, PC et iPhone) : « c'est quand mon prochain contrôle ? », « qu'est-ce que j'ai samedi ? » avec un rendez-vous en attente, un mail d'alerte reçu : réponse en une ou deux lignes, le reste plié, ni anglais ni narration ;
   - « montre-moi la page de … » : l'image s'affiche, sur l'iPhone aussi ; supprimer la conversation, l'image n'est plus servie ;
   - `node scripts/assistant-essai.js` avant et après un changement de consigne ;

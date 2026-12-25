@@ -94,7 +94,10 @@
     "asarUnpack": [
       "mcp.js",
       "lib/**",
+      "public/*.js",
       "node_modules/@lydell/**",
+      "node_modules/@napi-rs/**",
+      "node_modules/ical.js/**",
       "node_modules/pdfjs-dist/**",
       "node_modules/@huggingface/**",
       "node_modules/onnxruntime-node/**",
