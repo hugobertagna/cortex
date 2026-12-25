@@ -1,11 +1,11 @@
 // Ce qui se montre d'Argent quand rien n'y est relié (GET /api/spending/linked), partagé par la page du PC et le téléphone :
 //   mount({ get, draw }) → { load(), linked(), sure() }
-// linked() : Mes Dépenses, la banque, un tricount ou un groupe est là. Sinon le téléphone cache son onglet « Argent » (il reste dans
-// Réglages), et les deux écrans cachent l'onglet « Groupes » (il reste dans « Plus »).
+// linked() : Mes Dépenses, la banque, un tricount ou un groupe est là. Sinon le téléphone cache son onglet « Argent » (⋯ dit
+// quoi brancher), et les deux écrans cachent l'onglet « Groupes » (il reste dans « Plus »).
 // sure() : le serveur l'a dit, ce n'est pas la valeur retenue. Pas encore su, ou réponse perdue : montré. Le dernier « rien » est retenu ici pour ne pas montrer puis retirer un onglet.
 (function (root) {
   'use strict';
-  const KEY = 'cortexMoneyNone';
+  const KEY = 'cortexNoMoney';
   function mount({ get, draw }) {
     let seq = 0;
     let none = false;

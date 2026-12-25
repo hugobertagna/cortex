@@ -244,7 +244,8 @@ function renderLearn() {
   const pct = s.total ? Math.min(100, Math.round((s.done / s.total) * 100)) : 0;
   $('#dashLearnBlock').classList.toggle('hidden', !ask.length && !s.running);
   // its band above the tiles of the home page: one line, « Voir » opens the block whole (#dashLearnModal)
-  $('#dashLearnBand').hidden = !ask.length && !s.running;
+  // never in the first days here: the question means nothing to someone who has not written a note yet (extras.js)
+  $('#dashLearnBand').hidden = !s.running && !(ask.length && settledHere());
   if (!ask.length && !s.running) $('#dashLearnModal').classList.add('hidden'); // nothing left to ask: its window would stay open and empty
   $('#dashLearnLine').textContent = s.running ? `Lecture de tes documents : ${f(s.done)} / ${f(s.total)} (${pct} %)`
     : `Lire ${ask.length === 1 ? `« ${ask[0].label} » (${n(ask[0].docs, 'document', 'documents')})` : n(ask.length, 'dossier', 'dossiers')} pour compléter ton profil ?`;

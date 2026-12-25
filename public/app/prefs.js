@@ -7,17 +7,18 @@
 'use strict';
 const prefsSections = [];
 function onPrefsOpen(sel, draw) { prefsSections.push({ sel, draw }); }
-const prefsState = { rub: null, from: 'today', drawing: null };
+const prefsState = { rub: null, from: 'today', drawing: null, more: false };
+// more : pas l'essentiel, rangée sous « Plus de réglages » ; dès qu'elle sert, elle remonte avec les autres
 const RUBRICS = [
   { id: 'look', icon: 'sun', name: 'Apparence' },
   { id: 'mail', icon: 'mail', name: 'Mails et agendas', draw: () => drawAccounts() },
-  { id: 'school', icon: 'book', name: 'École', draw: () => drawSchool() },
-  { id: 'money', icon: 'coin', name: 'Mes Dépenses, Tricount', draw: () => Promise.all([renderSpendAccount(), renderTricounts(), bankScreen.refresh()]) },
+  { id: 'school', icon: 'book', name: 'École', more: () => !accState.list.some(isSchool), draw: () => drawSchool() },
+  { id: 'money', icon: 'coin', name: 'Mes Dépenses, Tricount', more: () => !moneyLinked.linked(), draw: () => Promise.all([renderSpendAccount(), renderTricounts(), bankScreen.refresh()]) },
   { id: 'folders', icon: 'folder', name: 'Dossiers de notes', draw: () => drawFolders() },
   { id: 'ai', icon: 'star', name: 'Assistant' },
   { id: 'reminders', icon: 'bell', name: 'Rappels' },
-  { id: 'pc', icon: 'pc', name: 'Ce PC', draw: () => drawRemote() },
-  { id: 'health', icon: 'heart', name: 'Santé de Cortex', draw: () => loadHealth() },
+  { id: 'pc', icon: 'pc', name: 'Ce PC', more: () => true, draw: () => drawRemote() },
+  { id: 'health', icon: 'heart', name: 'Santé de Cortex', more: () => true, draw: () => loadHealth() },
   { id: 'help', icon: 'help', name: 'Aide et raccourcis' },
 ];
 const prefsPage = (id) => $(`#prefsBody [data-rub="${id}"]`);
@@ -32,8 +33,14 @@ function rubricAlerts() {
 function drawRubrics() {
   const bad = rubricAlerts();
   const focused = $('#prefsNav').contains(document.activeElement);
-  $('#prefsNav').innerHTML = RUBRICS.map((r) => `<button type="button" data-rub="${r.id}"${r.id === prefsState.rub ? ' aria-current="page"' : ' tabindex="-1"'}>${icon(r.icon)}<span>${r.name}</span>${bad[r.id] ? '<i class="prefs-dot" role="img" aria-label="à réparer"></i>' : ''}</button>`).join('');
-  if (focused) $('#prefsNav [aria-current]')?.focus({ preventScroll: true });
+  const away = RUBRICS.filter((r) => r.more?.() && !bad[r.id]); // à réparer : jamais rangée
+  if (away.some((r) => r.id === prefsState.rub)) prefsState.more = true;
+  const line = (r) => `<button type="button" data-rub="${r.id}"${r.id === prefsState.rub ? ' aria-current="page"' : ' tabindex="-1"'}>${icon(r.icon)}<span>${r.name}</span>${bad[r.id] ? '<i class="prefs-dot" role="img" aria-label="à réparer"></i>' : ''}</button>`;
+  const onMore = focused && document.activeElement.id === 'prefsMore';
+  $('#prefsNav').innerHTML = RUBRICS.filter((r) => !away.includes(r)).map(line).join('')
+    + `<button type="button" id="prefsMore" aria-expanded="${prefsState.more}">${icon(prefsState.more ? 'down' : 'right')}<span>Plus de réglages</span></button>`
+    + (prefsState.more ? away.map(line).join('') : '');
+  if (focused) $(onMore ? '#prefsMore' : '#prefsNav [aria-current]')?.focus({ preventScroll: true });
 }
 // sans rubrique demandée : celle où quelque chose est à réparer, sinon la dernière vue
 function firstRubric() {
@@ -51,7 +58,7 @@ function showRubric(id, { to = null } = {}) {
   drawRubrics();
   $('#prefsNav [aria-current]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
   setTitle(RUBRICS.find((r) => r.id === id).name);
-  prefsState.drawing = drawRubric(id).then(() => { if (to && prefsShown(id)) $(to)?.scrollIntoView({ block: 'nearest' }); });
+  prefsState.drawing = drawRubric(id).then(() => { if (to && prefsShown(id)) { const el = $(to); el?.closest('details')?.setAttribute('open', ''); el?.scrollIntoView({ block: 'nearest' }); } });
   return prefsState.drawing;
 }
 async function drawRubric(id) {
@@ -64,6 +71,8 @@ async function drawRubric(id) {
     }),
     RUBRICS.find((r) => r.id === id).draw?.(),
   ]);
+  const rest = page.querySelector('.prefs-rest'); // un iPhone relié à Siri, la reconnaissance installée : ce qui sert se voit
+  if (rest?.querySelector('.siri-dev, [data-ocr="remove"]')) rest.open = true;
 }
 // l'écran (registerScreen('prefs') de public/app/screens.js) : ouvert tout de suite, ses rubriques se remplissent après
 async function showPrefs({ rub, to } = {}) {
@@ -82,13 +91,19 @@ async function openPrefs(rub, { to } = {}) {
 }
 function closePrefs() { clearSecrets(); return goScreen(prefsState.from); }
 
-$('#prefsNav').addEventListener('click', (e) => { const b = e.target.closest('[data-rub]'); if (b) showRubric(b.dataset.rub); });
+$('#prefsNav').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rub]');
+  if (b) { showRubric(b.dataset.rub); return; }
+  if (!e.target.closest('#prefsMore')) return;
+  prefsState.more = !prefsState.more;
+  if (!prefsState.more && RUBRICS.find((r) => r.id === prefsState.rub).more?.()) showRubric('look'); else drawRubrics(); // repliée : ce qui est ouvert ne reste pas caché
+});
 $('#prefsNav').addEventListener('keydown', (e) => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, Home: -99, End: 99 }[e.key];
-  if (!step || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!step || e.target.id === 'prefsMore' || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
-  const i = RUBRICS.findIndex((r) => r.id === prefsState.rub);
-  showRubric(RUBRICS[Math.max(0, Math.min(i + step, RUBRICS.length - 1))].id);
+  const shown = $$('#prefsNav [data-rub]').map((b) => b.dataset.rub);
+  showRubric(shown[Math.max(0, Math.min(shown.indexOf(prefsState.rub) + step, shown.length - 1))]);
 });
 $('#prefsClose').addEventListener('click', closePrefs);
 document.addEventListener('keydown', (e) => {

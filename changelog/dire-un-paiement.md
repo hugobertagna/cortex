@@ -1,0 +1,1 @@
+- **Dire ce qu'est un paiement de sa banque.** « Le virement à Paul, c'est un remboursement », « c'est entre mes comptes », « je l'ai payé pour Zoé », « c'est la même que le resto d'hier », « ignore le paiement de 12 € » : Cortex le range ou l'ajoute, et ne compte jamais deux fois une part déjà notée. Au moindre doute, il demande.

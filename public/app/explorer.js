@@ -340,7 +340,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
   } else {
     const path = folder?.dataset.folder || state.scope || '';
     showCtx(e, [
-      ...(path ? [['Ne voir que ce dossier', () => setScope(path)], ['Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : []),
+      ...(path ? [['Ne voir que ce dossier', () => setScope(path)], ...(extraOn('map') ? [['Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : [])] : []),
       ['Nouvelle note ici', () => openNewModal(path)],
       ['Nouveau schéma ici', () => newDrawing(path)],
       ['Nouveau sous-dossier', () => newFolder(path)],

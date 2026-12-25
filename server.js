@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const { exec } = require('child_process');
 const { Vault } = require('./lib/vault');
+const { prepareFolder, codeFolder } = require('./lib/start-folder');
 const { watchTree } = require('./lib/watch-tree'); // changes on the disk, on Linux too
 const { generateHubs } = require('./lib/hubs');
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
@@ -148,7 +149,7 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 </body></html>`;
 
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1', bank = new Bank() } = {}) {
-  const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
+  const VAULT_DIR = path.resolve(vaultDir || codeFolder(__dirname));
   require('./lib/net').patient(); // the services given time to answer, even while Cortex is busy
   // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
   const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
@@ -346,6 +347,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
   groups.written = () => tricountWrite.written();
+  tricountWrite.relook = () => { groups.soon = null; }; // a line was just written or taken out: what the groups read a moment ago is old
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op, how) => { const did = await groups.accept(id, op, how); if (did) broadcast({ type: 'groups' }); if (did && how) broadcast({ type: 'tricount' }); return did; };
   bankBox.leaveGroup = async (op, did) => { await groups.release(op, did); broadcast({ type: 'groups' }); broadcast({ type: 'tricount' }); };
@@ -394,8 +396,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const bookings = new (require('./lib/bookings').Bookings)({ vault, accounts, actions, direct, log: (e) => actionsLog(e) });
   // « ajoute 12 € de resto »: an expense by the user's own words, without the model (lib/spend-say.js). What it did and what it
   // asks show with the rest
-  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite,
-    changed: () => { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); },
+  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite, bankBox, bin: new (require('./lib/spend-bin').SpendBin)({ dir: dataDir(VAULT_DIR) }),
+    changed: () => { broadcast({ type: 'spending' }); broadcast({ type: 'bank-cards' }); broadcast({ type: 'tricount' }); },
     tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
   const directView = direct.view.bind(direct);
   direct.view = (chatId) => spendSay.with(chatId, directView(chatId));
@@ -408,6 +410,15 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     hold: (chat, text) => { const h = actions.hold(chat, text); if (h) broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) }); return h; } });
   const readMoney = moneyAnswer.read.bind(moneyAnswer);
   moneyAnswer.read = async (chat, a) => (siri.shutsMoney(chat) ? { off: true, say: MONEY_SHUT } : readMoney(chat, a));
+  // a free sentence about an expense, put by the assistant in a form Cortex reads: checked, said again, done at his yes only
+  const proposals = new (require('./lib/spend-proposal').SpendProposal)({ say: spendSay, turn: (chat) => direct.turnOf(chat), ask: (chat, text, still) => direct.asksLast(chat, text, still) });
+  const proposeSpend = vault.assistantSpend = async (chat, a) => {
+    if (interviews.has(chat)) throw new Error("Pas de dépense pendant l'entretien.");
+    if (siri.shutsMoney(chat)) return { off: true, say: MONEY_SHUT };
+    if (!await moneyAnswer.look()) return { off: true, say: 'L\'assistant ne peut pas lire ton argent : dis la dépense avec son nom et son montant, Cortex la changera lui-même.' };
+    moneyAnswer.cites(chat);
+    return proposals.propose(chat, a);
+  };
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -827,7 +838,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, spoke, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, proposeSpend, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -1095,7 +1106,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendUndo, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           direct, spendSay, // what the assistant does at once (lib/direct-run.js, lib/spend-say.js), for the tests
@@ -1146,8 +1157,10 @@ if (require.main === module) {
     const i = args.indexOf('--' + name);
     return i >= 0 && args[i + 1] ? args[i + 1] : def;
   };
+  const given = arg('vault', process.env.CORTEX_VAULT);
+  if (!given) prepareFolder(codeFolder(__dirname), { root: __dirname, full: true }); // run from the code, for the first time: the welcome note
   startServer({
-    vaultDir: arg('vault', process.env.CORTEX_VAULT),
+    vaultDir: given,
     port: Number(arg('port', process.env.CORTEX_PORT || 4747)),
     fallbackPort: false,
   }).then(({ bootUrl }) => {

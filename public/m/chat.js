@@ -4,6 +4,7 @@
 registerScreen('chat', {
   el: log, title: 'Assistant', box: ['Demande à l\'assistant', 'Ta question', 'Envoyer', 'Dicter ta question'],
   again: () => { if (!convs.hidden) closeConvs(); else stick(true); },
+  open: () => { if (log.querySelector('.empty')) noEngine(); },
 });
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg>';
 function empty() {
@@ -12,6 +13,19 @@ function empty() {
       ${["Qu'est-ce que je dois faire avant vendredi ?", 'Interroge-moi sur mon prochain contrôle', 'Résume les mails de cette semaine'].map((x) => `<button type="button" data-q="${esc(x)}">${esc(x)}</button>`).join('')}
     </div><div class="recent" hidden></div></div>`;
   recentChats();
+  if (state.view === 'chat') noEngine();
+}
+// aucun compte Claude : dit avant la question, jamais après l'envoi. La connexion ne se fait que sur l'ordinateur de Cortex.
+async function noEngine() {
+  const s = await getJson('/api/ai/status').catch(() => null);
+  const box = log.querySelector('.empty');
+  if (!s || !box) return;
+  const said = box.querySelector('.c-void');
+  if (s.engine) { if (said) empty(); return; } // connecté depuis
+  if (said) return;
+  box.querySelector('.vgo').remove();
+  box.querySelector('.chips').remove();
+  box.insertAdjacentHTML('afterbegin', `<div class="c-void">${STAR.replace('<svg', '<svg class="star"')}<b>L'assistant a besoin d'un compte Claude</b><p>Il se connecte sur l'ordinateur où Cortex tourne : Réglages, Assistant. Tes notes et ton agenda marchent sans lui.</p></div>`);
 }
 // une demande faite depuis un autre écran (réviser une note, « Interroge-moi »)
 // « Demander » d'un mail : les questions portent sur lui jusqu'à ×, ou une autre conversation

@@ -35,18 +35,17 @@ registerScreen('account', {
 });
 
 // ---------- les onglets ----------
-// rien de relié : « Argent » quitte la barre du bas (il reste dans Réglages) et « Groupes » attend dans « Plus » ; à l'écran, ils se montrent
+// rien de relié : « Argent » quitte la barre du bas (⋯ dit quoi brancher, #moneyWire) et « Groupes » attend dans « Plus » ; à l'écran, ils se montrent
 const moneyLinked = window.CortexMoneyLinked.mount({ get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), draw: () => { moneyPlace(); if (acShown()) acTabs(); } });
 const acTabOn = (k) => MONEY[k].has() && (k !== 'groups' || ac.tab === k || moneyLinked.linked());
 function moneyPlace() {
   $('#moneyTab').hidden = state.view !== 'account' && !moneyLinked.linked();
-  $('#moneyRow').hidden = moneyLinked.linked();
+  $('#moneyWire').hidden = moneyLinked.linked();
 }
 function acTabs() {
   for (const b of account.querySelectorAll('#acTabs [data-mo]')) b.hidden = !acTabOn(b.dataset.mo);
   $('#acTabs').hidden = Object.keys(MONEY).filter(acTabOn).length < 2; // seul, il ne dit rien
 }
-$('#moneyRow').addEventListener('click', () => goScreen('account'));
 function acTab(name, opts = {}) {
   if (!MONEY[name].has()) name = 'account';
   ac.tab = name;

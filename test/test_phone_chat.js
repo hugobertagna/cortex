@@ -58,6 +58,7 @@ function fakes() {
   kept.record('cvieux001', { q: 'Résume mes mails de la semaine', a: 'Rien d\'urgent.' });
   kept.record('chier0001', { q: 'Où en sont les suites ?', a: 'Voir [[Cours/Suites numériques]].', steps: [{ label: 'Cherche « suites »' }], sources: [{ kind: 'note', id: 'Cours/Suites numériques', label: 'Suites numériques' }] });
   { const f = path.join(dir, 'chats', 'cvieux001.json'); const c = JSON.parse(fs.readFileSync(f, 'utf8')); c.updated = new Date(Date.now() - 20 * 864e5).toISOString(); if (typeof c.created === 'number') c.updated = Date.now() - 20 * 864e5; fs.writeFileSync(f, JSON.stringify(c)); }
+  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: true }); // un compte Claude : sans lui, l'assistant le dit d'abord (test_welcome)
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   const mails = await (await fetch(`http://127.0.0.1:${srv.port}/api/mails?limit=5`)).json();
   const mail = mails.items[0].id;

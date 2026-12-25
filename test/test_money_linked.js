@@ -1,5 +1,6 @@
-// Argent quand rien n'est relié (public/money-linked.js, GET /api/spending/linked) : le téléphone cache son onglet « Argent », les
-// deux écrans cachent « Groupes » ; les deux s'ouvrent encore (Réglages, « Plus ») et reviennent dès que quelque chose est relié.
+// Argent quand rien n'est relié (lib/money-linked.js, GET /api/spending/linked, public/money-linked.js) : le téléphone cache son onglet
+// « Argent », les deux écrans cachent « Groupes » ; ⋯ dit quoi brancher, « Groupes » s'ouvre encore de là, et tout revient dès que quelque
+// chose est relié.
 // Ce qui ne se lit pas compte comme relié. Tout est inventé ; les écrans sont sautés sans Playwright.
 /* global document, window, goScreen -- dans page.evaluate, côté page */
 'use strict';
@@ -70,11 +71,18 @@ process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
     assert.ok(!await m.isVisible('#moneyTab'), 'retenu');
     await m.unroute('**/api/spending/linked');
     await m.reload({ waitUntil: 'load' });
-    // toujours là, dans Réglages ; à l'écran, son onglet se montre
+    // ⋯ : une seule ligne, elle mène où ça se branche ; de là, un groupe se fait sans rien brancher
     await m.click('#more');
-    await m.click('#moneyRow');
+    assert.strictEqual(await m.locator('#moreBox button:visible:has(b:text-is("Argent"))').count(), 1);
+    await m.click('#moneyWire');
+    await m.waitForSelector('.prefs-page[data-rub="money"]', { state: 'visible' });
+    await m.click('#prefsGroups button');
+    await m.waitForSelector('#moGroups .gp');
+    // à l'écran, son onglet se montre
+    await m.goto(at + '/m.html', { waitUntil: 'load' });
+    await m.evaluate(() => goScreen('account'));
     await m.waitForSelector('#account:not([hidden])');
-    assert.ok(await m.isVisible('#moneyTab') && !await m.isVisible('#moreBox'));
+    assert.ok(await m.isVisible('#moneyTab'));
     assert.ok(!await m.isVisible('#acTabGroups'));
     await m.click('#acPlus');
     await m.click('#acMoreList .act:has-text("Groupes")');
@@ -100,12 +108,15 @@ process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
     assert.strictEqual(r.status, 200, await r.text());
     await m.waitForSelector('#moneyTab', { state: 'visible' });
     await pc.waitForSelector('#actSpend', { state: 'visible' });
-    assert.strictEqual(await m.isVisible('#moneyRow'), false);
+    assert.strictEqual(await m.$eval('#moneyWire', (b) => b.hidden), true, 'plus rien à brancher');
     assert.strictEqual(await wide(), four, 'quatre ou cinq onglets, toute la largeur');
     await m.click('#moneyTab');
     await m.waitForSelector('#acTabGroups', { state: 'visible' });
     await pc.click('#actSpend');
     await pc.waitForSelector('#moTabGroups', { state: 'visible' });
+    await pc.evaluate(() => window.openPrefs('money'));
+    await pc.waitForSelector('#accSpend *');
+    assert.strictEqual(await pc.isVisible('#prefsGroups'), false, 'l\'écran Argent est là : pas un deuxième chemin');
     // une réponse perdue ne cache rien
     await m.route('**/api/spending/linked', (x) => x.abort());
     await m.reload({ waitUntil: 'load' });
