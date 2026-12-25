@@ -9,7 +9,7 @@ const env = require('./env');
 const [repo, scratch] = env.args;
 const base = fs.mkdtempSync(path.join(scratch, 'mail-rules-say-'));
 process.env.CORTEX_DATA_DIR = path.join(base, 'data');
-const { mail, git, fakeGmail, account } = require('./fakes/mail-box');
+const { mail, git, fakeGmail, account, hold } = require('./fakes/mail-box');
 const { readRule } = require(repo + '/lib/rule-say');
 const { pending } = require(repo + '/lib/pending');
 const until = async (fn, what) => { for (const t = Date.now() + 15000; Date.now() < t;) { if (await fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error('attendu : ' + what); };
@@ -123,8 +123,23 @@ async function counted() {
     await until(() => box.labels('Voyage 1').includes('SNCF') && !box.inbox().some((s) => /Billet|Voyage/.test(s)), 'rangés');
     await calm();
     assert.match((await ask('regle0007', 'annule')).text, /^Annulé : les mails de SNCF/);
-    await until(() => JSON.stringify(box.inbox()) === JSON.stringify(start), 'tout remis, deuxième fois');
-    assert.deepStrictEqual([box.labels('Billet 1').includes('SNCF'), box.labels('Voyage 1').includes('SNCF')], [true, false], 'l\'étiquette d\'avant reste, celle de Cortex part');
+    // fini quand la règle n'y est plus : la boîte de réception revient d'abord, l'étiquette de Cortex part ensuite
+    const back = async (why) => {
+      await until(async () => !(await rules()).length, 'plus de règle : ' + why);
+      assert.deepStrictEqual(box.inbox(), start, why);
+      for (let i = 0; i < 3; i++) assert.deepStrictEqual([box.labels(`Billet ${i}`).includes('SNCF'), box.labels(`Voyage ${i}`).includes('SNCF')], [true, false], 'l\'étiquette d\'avant reste, celle de Cortex part : ' + why);
+    };
+    await back('après le rangement');
+    // « annule » en plein rangement : avant le premier geste, entre les deux, et quand la boîte refuse ensuite
+    for (const [step, o] of [['messageFlagsAdd'], ['messageFlagsRemove'], ['messageFlagsRemove', { fail: true }]]) {
+      await calm();
+      const held = hold(step, o);
+      await ask('regle0009', 'range les mails de la SNCF à part');
+      await held.reached;
+      assert.match((await ask('regle0009', 'annule')).text, /^Annulé : les mails de SNCF/);
+      held.go();
+      await back(`${step}${o ? ', refusé' : ''}`);
+    }
     // le modèle l'apprend, une fois
     await calm();
     await ask('regle0007', 'merci');

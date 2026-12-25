@@ -1,7 +1,7 @@
 // « Ranger à part » à l'écran (public/pending-view.js, public/mail-rules-view.js, écran Mails, Réglages), PC et iPhone,
 // clair et sombre, dans Chromium avec une fausse boîte Gmail : la carte et son « Annuler », « Ignorer », un mail ouvert, les
 // dossiers choisis comme une boîte, la liste des règles. Expéditeurs inventés. CORTEX_SHOTS : dossier des captures.
-/* global document, window, innerWidth, state, goScreen, openNote, openPrefs, moreOpen -- dans page.evaluate */
+/* global document, window, innerWidth, state, goScreen, openNote, openPrefs, moreOpen, pend, pendLoad -- dans page.evaluate */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,7 @@ const [repo, scratch] = env.args;
 const base = fs.mkdtempSync(path.join(scratch, 'mail-rules-page-'));
 process.env.CORTEX_DATA_DIR = path.join(base, 'data');
 delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
-const { mail, git, LIST, fakeGmail, account } = require('./fakes/mail-box');
+const { mail, git, LIST, fakeGmail, account, hold } = require('./fakes/mail-box');
 const Pending = require(repo + '/public/pending-view');
 const Rules = require(repo + '/public/mail-rules-view');
 const until = async (fn, what) => { for (const t = Date.now() + 12000; Date.now() < t;) { if (await fn()) return; await new Promise((r) => setTimeout(r, 30)); } throw new Error('attendu : ' + what); };
@@ -97,6 +97,8 @@ const skip = (why) => {
       await card(light, PILE, /GitHub t'a écrit \d+ fois ce mois-ci\. Les ranger à part \?/);
       const text = await light.innerText(PILE);
       for (const re of [/2\d mails déjà là, par exemple/, /Restent dans ta boîte de réception : les codes de connexion/, /Ignorer/]) assert.match(text, re);
+      // une lecture dépassée sans qu'une autre la suive : finie, jamais en attente d'elle-même
+      if (phone) await light.evaluate(async () => { const late = pendLoad(); pend.seq++; await late; await pendLoad(); });
       const examples = await light.locator(`${PILE} [data-pv-kind="rule"] .pv-ex li`).allInnerTexts();
       assert.ok(examples.length === 3 && examples.every((x) => /Corrige la page/.test(x)), `trois mails qui partent vraiment : ${examples}`);
       assert.strictEqual(await light.locator('[data-pv-kind="rule"]').count(), 1, 'une à la fois');
@@ -127,6 +129,28 @@ const skip = (why) => {
       await press(light, PILE, 'Annuler');
       await until(() => JSON.stringify(box.inbox()) === JSON.stringify(start), 'tout remis');
       await dark.context().close();
+
+      // « Annuler » pendant que la boîte range encore : tout revient, rien ne reste dans le dossier
+      const whole = async (why) => {
+        await until(async () => !srv.mailRules.view().length, 'plus de règle : ' + why);
+        assert.deepStrictEqual(box.inbox(), start, why);
+        assert.ok(times(24, (i) => box.labels(`[equipe/projet] Corrige la page ${i} (GitHub #${i})`)).every((l) => l.join() === '\\Inbox'), 'aucune étiquette de Cortex : ' + why);
+      };
+      await whole('après le rangement');
+      await fresh({ no: {} });
+      await light.reload();
+      await light.waitForFunction(() => typeof goScreen === 'function');
+      await light.evaluate(() => { window.CortexPending.LIMITS.rule = 100; });
+      await toCard(light);
+      await card(light, PILE, /GitHub/);
+      let held = hold('messageFlagsRemove');
+      await press(light, PILE, MAIN);
+      await held.reached;
+      await light.waitForFunction((p) => /Rangement en cours : les mails de GitHub/.test(document.querySelector(p).textContent), PILE);
+      await press(light, PILE, 'Annuler');
+      await until(() => srv.mailRules.view()[0]?.state === 'undo', 'annulée');
+      held.go();
+      await whole('carte annulée pendant le rangement');
 
       // « Ignorer » : plus jamais pour cet expéditeur ; le lendemain, un autre
       await fresh({ no: {} });
@@ -198,6 +222,17 @@ const skip = (why) => {
       await row.locator('[data-rule-op="undo"]').click();
       await until(() => JSON.stringify(box.inbox()) === JSON.stringify(start), 'tout remis depuis Réglages');
       await light.waitForFunction((s) => !document.querySelector(s + ' [data-rule]'), SET);
+      await whole('Réglages');
+      await fresh({ no: {} });
+      held = hold('messageFlagsRemove');
+      srv.mailRules.create({ box: 'g1', domains: ['github.com'], folder: 'GitHub' });
+      await held.reached;
+      await row.waitFor();
+      assert.match(await row.innerText(), /Rangement en cours/);
+      await row.locator('[data-rule-op="undo"]').click();
+      await until(() => srv.mailRules.view()[0]?.state === 'undo', 'demandé dans Réglages');
+      held.go();
+      await whole('Réglages, pendant le rangement');
       await fresh({ no: {} });
       // la boîte garde ce dossier, vide : pour l'autre appareil, une boîte où il n'a jamais existé
       const known = path.join(dir, 'mail', 'g1.folders.json'); const was = JSON.parse(fs.readFileSync(known, 'utf8'));

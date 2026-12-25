@@ -39,6 +39,17 @@ async function fakeGmail(messages, folders = {}) {
     close: () => new Promise((r) => server.close(r)),
   };
 }
+// retient le prochain geste de Cortex sur la boîte (messageFlagsAdd : l'étiquette ; messageFlagsRemove : hors de la boîte de
+// réception) jusqu'à go() ; reached : il en est là. fail : la boîte refuse, une fois relâchée
+function hold(step, { fail = false } = {}) {
+  const P = require('imapflow').ImapFlow.prototype;
+  const real = P[step];
+  let go; let here;
+  const gate = new Promise((r) => { go = r; });
+  const reached = new Promise((r) => { here = r; });
+  P[step] = async function (...a) { P[step] = real; here(); await gate; if (fail) throw Object.assign(new Error('Command failed'), { responseText: 'Refusé' }); return real.apply(this, a); };
+  return { reached, go };
+}
 const account = (port) => ({ id: 'g1', type: 'gmail', label: 'Gmail', user: 'moi@gmail.com', secret: 'plain:' + Buffer.from('testpass').toString('base64'), host: '127.0.0.1', port, secure: false });
 
-module.exports = { mail, git, LIST, PASS, fakeGmail, account };
+module.exports = { mail, git, LIST, PASS, fakeGmail, account, hold };
