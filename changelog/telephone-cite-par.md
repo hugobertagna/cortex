@@ -1,0 +1,1 @@
+- **Sous une note du téléphone : « Cité par » et « Copier le texte ».** Les notes qui parlent de celle-ci s'ouvrent d'un toucher.

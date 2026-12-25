@@ -3,6 +3,8 @@
 // toujours : c'est donc ici qu'il est refait, après 1 s, puis 2, 4… 30 au plus, et tout de suite quand la page revient à
 // l'écran ou que le réseau revient. Avant chaque nouvel essai, une petite demande dit si la session est finie (401) : là, on
 // s'arrête, signIn() fait le reste.
+// Une page lit d'abord, puis se branche : ce qui est dit entre les deux n'arrive à personne. Le premier message du serveur
+// (« hello ») dit donc depuis quand il a parlé : après le début de cette page, elle relit, comme après une coupure.
 (function (root) {
   'use strict';
   const FIRST = 1000;
@@ -21,6 +23,7 @@
     let wait = FIRST;
     let on = false;
     let missed = false;
+    let fresh = true; // pas encore branchée une seule fois
     let hidden = 0;
     let next = 0; // le prochain essai, ou la fin de celui-ci
     let say = 0;
@@ -36,6 +39,11 @@
       wait = Math.min(wait * 2, MAX);
       say = say || setTimeout(() => h.lost(true), SAY);
     };
+    function hello({ ago }) {
+      const late = fresh && ago != null && ago < root.performance.now();
+      fresh = false;
+      if (late) h.open(true);
+    }
     async function go() {
       const me = ++turn;
       clearTimeout(next);
@@ -53,7 +61,7 @@
       es = new EventSource('/api/events');
       next = setTimeout(() => { if (me === turn) again(); }, LATE);
       es.onerror = () => { if (me === turn) again(); };
-      es.onmessage = (m) => { let ev; try { ev = JSON.parse(m.data); } catch { return; } if (me === turn) h.message(ev); };
+      es.onmessage = (m) => { let ev; try { ev = JSON.parse(m.data); } catch { return; } if (me !== turn) return; if (ev.type === 'hello') hello(ev); else h.message(ev); };
       es.onopen = () => {
         if (me !== turn) return;
         clearTimeout(next);
@@ -62,6 +70,7 @@
         on = true;
         steady = setTimeout(() => { wait = FIRST; }, STEADY);
         const all = missed;
+        if (all) fresh = false; // tout est relu, de toute façon
         missed = false;
         h.lost(false);
         h.open(all);
