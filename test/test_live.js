@@ -119,7 +119,7 @@ function relay() {
       const list = phone ? '#day' : '#tree';
       await early.waitForFunction(([s, t]) => document.querySelector(s).textContent.includes(t), [list, phone ? 'Rien de prévu' : 'Idées']);
       const told = phone ? 'Rendre le livre' : 'Venue tôt';
-      fs.writeFileSync(path.join(vaultDir, `${phone ? 'Tâches' : told}.md`), `- [ ] ${told} 📅 ${today}\n`);
+      fs.writeFileSync(path.join(vaultDir, `${phone ? 'Tâches' : told}.md`), phone ? `- [ ] ${told} 📅 ${today}\n` : `# ${told}\n`);
       for (let i = 0; i < 200 && !srv.vault.notes.has(phone ? 'Tâches' : told); i++) await wait(50);
       assert.ok(!(await early.textContent(list)).includes(told), 'annoncé avant que la page écoute');
       plug();
