@@ -1,1 +1,0 @@
-- **Dans l'appli installée, l'assistant du compte Claude retrouve tes notes, ton agenda et tes tâches.** Ses outils ne démarraient pas quand Cortex tournait sur ce PC : des fichiers manquaient à côté du programme. Un essai suit maintenant tout ce qu'ils chargent. La page du serveur et le téléphone n'étaient pas touchés.

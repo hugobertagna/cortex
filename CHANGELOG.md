@@ -22,7 +22,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Argent
 
-- **Un écran plus simple.** Un seul grand chiffre, une seule liste, une question à la fois, et le même nombre partout. Le reste est dans « Plus ». Sans rien de relié, l'écran se fait discret et dit quoi brancher. « Argent » se trouve aussi par Ctrl+P.
+- **Un écran plus simple.** Un seul grand chiffre, une seule liste, une question à la fois, et le même nombre partout. Le reste est dans « Plus ». Sans rien de relié, l'écran se fait discret et dit quoi brancher ; avec un groupe seul, il s'ouvre dessus. « Argent » se trouve aussi par Ctrl+P.
+- **En panne, « À valider » ne se vide plus.** Si Mes Dépenses, la banque ou Tricount ne se lit pas, le dernier nombre connu reste, avec la raison et le bouton qui répare.
 - **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut, et chacun dit pourquoi. Tu décoches ce qui ne va pas, un clic range le reste, « Annuler » remet tout. Un lot ne prend que le même montant, un nom qui va avec, des dates proches et une seule possibilité ; le reste est dans « Cortex hésite ». « Déjà rangé » garde un mois tout ce qui est parti.
 - **« À relier à ta banque »** se fait d'un clic et s'explique : ces dépenses sont déjà notées, ton total ne change pas. Le jour exact départage plusieurs achats au même prix. Tu as dix secondes pour annuler ; ensuite, un lien ne se défait plus d'ici.
 - **Ajouter tout seul les paiements sûrs** (éteint au départ : écran Argent, « Plus », « Ajout automatique »). Seulement un paiement par carte, dans un magasin déjà noté trois fois dans la même catégorie, jamais partagé, d'un montant habituel. L'écran dit ce qui est parti, « Annuler » le reprend.
@@ -85,6 +86,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Corrigé
 
+- **Dans l'appli installée, l'assistant retrouve tes notes, ton agenda et tes tâches.** Avec le compte Claude et Cortex sur ce PC, ses outils ne démarraient pas : des fichiers manquaient à côté du programme. La page du serveur et le téléphone n'étaient pas touchés.
 - **Une carte qui vient d'arriver ne part plus par erreur** au second appui.
 - **Un envoi dont la réponse se perd est dit clairement**, et redemander n'écrit plus en double. « Annuler » reste possible.
 - **Argent ne se fige plus** quand tu ranges beaucoup de cartes, et l'écran s'ouvre plus vite.
@@ -95,6 +97,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Double clic sur « Envoyer »** : la réponse n'est plus arrêtée, le mail n'est plus annulé.
 - **Un rendez-vous changé deux fois de suite** ne dit plus « Événement introuvable ».
 - **Les propriétés avec un accent** (« échéance: ») sont lues, et les liens à côté d'une note sont bien les siens.
+- **Des boutons et des mots qui disent vrai** : « Journal du jour » dit pourquoi il ne s'ouvre pas, une clé de Mes Dépenses refusée propose « Changer la clé » au téléphone, et les Mails sans boîte n'ont plus qu'une phrase et un bouton, sans promettre iCloud (Cortex n'en lit que l'agenda). Argent se lit aussi en texte agrandi.
 - **Une panne lue par Cortex n'est plus perdue**, et une page qui s'ouvre ne manque plus une note ou une tâche changée au même moment.
 
 ### Vie privée

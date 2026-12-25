@@ -1,1 +1,0 @@
-- **Des boutons et des mots qui disent vrai.** « Journal du jour » dit pourquoi il ne s'ouvre pas ; au téléphone, une clé de Mes Dépenses refusée propose « Changer la clé » et non « Réessayer » ; Argent se lit en texte agrandi ; l'onglet « Argent » du PC part quand on quitte son écran et que rien n'est relié ; les mails ne promettent plus iCloud, dont Cortex ne lit que l'agenda.
