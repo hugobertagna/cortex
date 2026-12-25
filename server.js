@@ -332,7 +332,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     attachmentText: async (id, name) => (await accounts.attachmentRead({ id, name, max: 8000 })).text,
     attachmentBytes: (id, name) => accounts.attachmentBytes({ id, name }),
   });
-  const money = new Money({ client: mesDepenses, spending, onChange: () => broadcast({ type: 'spending' }) });
+  const money = new Money({ client: mesDepenses, spending, onChange: () => { broadcast({ type: 'spending' }); autoAdd.kick(); } }); // an expense just left: seen at once by lib/auto-add.js
   // Tricount, read by the sharing links the user pasted (CORTEX_TRICOUNT_API: a fake one on this PC, for the tests)
   const tricount = new Tricount({ dir: dataDir(VAULT_DIR), ...(process.env.CORTEX_TRICOUNT_API ? { base: process.env.CORTEX_TRICOUNT_API } : {}) });
   const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v) });
