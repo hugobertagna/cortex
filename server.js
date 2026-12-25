@@ -391,8 +391,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const bookings = new (require('./lib/bookings').Bookings)({ vault, accounts, actions, direct, log: (e) => actionsLog(e) });
   // « ajoute 12 € de resto »: an expense by the user's own words, without the model (lib/spend-say.js). What it did and what it
   // asks show with the rest
-  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite,
-    changed: () => { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); },
+  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite, bankBox,
+    changed: () => { broadcast({ type: 'spending' }); broadcast({ type: 'bank-cards' }); broadcast({ type: 'tricount' }); },
     tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
   const directView = direct.view.bind(direct);
   direct.view = (chatId) => spendSay.with(chatId, directView(chatId));
