@@ -1,0 +1,1 @@
+- **La proposition de ranger un expéditeur, là où sont ses mails.** « GitHub t'a écrit 134 fois ce mois-ci. Les ranger à part ? » est aussi une ligne en haut de ta boîte de réception, sur le PC et le téléphone. « Voir » ouvre la carte ; elle part dès que tu as répondu.

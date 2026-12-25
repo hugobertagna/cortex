@@ -2,6 +2,7 @@
    dessiné par public/mail-view.css ; ici, sans cadre, sur toute la page. */
 #mails { flex: 1; min-height: 0; overflow-y: auto; background: var(--card); border-top: 1px solid var(--st-line); }
 #msay .c-say { margin: 10px 12px; font-size: 15px; } #msay .c-b, #rSay .c-b { display: flex; margin-top: 8px; min-height: 44px; background: var(--card); }
+#mRuleLine .c-say { flex-wrap: wrap; align-items: center; margin: 10px 12px; padding: 6px 6px 6px 14px; font-size: 15px; } #mRuleLine p { flex: 1 1 9em; margin: 0; overflow-wrap: anywhere; } #mRuleLine .i { margin: 0; color: var(--fg2); } #mRuleLine .c-b { flex: none; margin-left: auto; min-height: 44px; font-size: 15px; background: var(--card); }
 #mails .c-page { min-height: 100%; padding-bottom: 12px; } #mails .c-sec { padding-top: 16px; font-size: 14px; }
 .ml { min-height: 48px; padding: 10px 16px 10px 0; border-radius: 0; } .ml .w { line-height: 22px; } .ml .w .i { width: 18px; height: 18px; color: var(--accent); }
 .ml .t { font-size: 15.5px; line-height: 22px; } .ml .t > * { display: block; } .ml .t b { display: flex; align-items: center; gap: 8px; font-weight: 650; }

@@ -222,7 +222,7 @@ $('#rightPanel').addEventListener('keydown', (e) => {
   closePanel();
 });
 
-// ---------- une fenêtre fermée rend le clavier à ce qui l'avait, sinon au titre de l'écran ----------
+// ---------- une fenêtre fermée rend le clavier à ce qui l'avait, sinon à ce que dit son `back`, ou au titre de l'écran ----------
 const winState = { back: null };
 document.addEventListener('focusin', (e) => { if (!e.target.closest('.modal, #toast')) winState.back = e.target; });
 const winWatch = new MutationObserver((list) => {
@@ -231,7 +231,7 @@ const winWatch = new MutationObserver((list) => {
     const at = document.activeElement;
     if (at !== document.body && !m.contains(at)) continue; // ce qui s'ouvre ensuite l'a déjà pris
     const b = winState.back;
-    (b?.isConnected && b.getClientRects().length ? b : $(screens[screenState.name]?.title?.() || '#actHome'))?.focus({ preventScroll: true });
+    (b?.isConnected && b.getClientRects().length ? b : m.back?.() || $(screens[screenState.name]?.title?.() || '#actHome'))?.focus({ preventScroll: true });
   }
 });
 $$('.modal').forEach((m) => winWatch.observe(m, { attributes: true, attributeFilter: ['class'], attributeOldValue: true }));
