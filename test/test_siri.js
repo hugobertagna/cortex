@@ -13,6 +13,6 @@ assert.match(block, /new URLSearchParams\(location\.search\)\.get\('dicter'\) ==
 assert.match(block, /history\.replaceState\([^)]*location\.pathname/);
 assert.match(block, /startMic\(\)/);
 assert.match(block, /Touche le micro pour parler/);
-const readme = fs.readFileSync(path.join(repo, 'README.md'), 'utf8');
-assert.ok(readme.includes('/m.html?dicter=1'), 'le raccourci est documenté');
+const manual = fs.readFileSync(path.join(repo, 'docs', 'MANUEL.md'), 'utf8');
+assert.ok(manual.includes('/m.html?dicter=1'), 'le raccourci est documenté');
 console.log('siri: OK');
